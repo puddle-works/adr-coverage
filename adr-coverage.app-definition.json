@@ -1,0 +1,18 @@
+{
+  "apiVersion": "puddleworks.dev/app-definition/v1",
+  "kind": "AppDefinition",
+  "extension": "@puddleworks/adr-coverage",
+  "workflow": "@puddleworks/adr-coverage",
+  "settings": [
+    {
+      "name": "defaultReferenceRepo",
+      "description": "Reference repo (owner/name) used when a run gives no referenceRepo, so the recipe compares shared files. Empty by default.",
+      "sensitive": false
+    },
+    {
+      "name": "defaultSharedFiles",
+      "description": "Shared file paths, separated by commas, used when a run gives no sharedFiles. Empty by default, so nothing is compared until it is set.",
+      "sensitive": false
+    }
+  ]
+}

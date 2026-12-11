@@ -1,0 +1,35 @@
+id: 4204a7a3-7ce2-42fa-b3a1-008d973eea1b
+name: "@puddleworks/adr-coverage-recipe"
+description: "Answer the phrases agreed for adr-coverage."
+version: 1
+tags:
+  maxReruns: "3"
+  maxWallClock: "1m"
+  puddlerouterRecipe: '{"id":"adr-coverage","extension":"@puddleworks/adr-coverage","pattern":"^docs check ([\\w-]+/[\\w.-]*[\\w-])(?: ?[?.!]+)?$","dataName":"result","inputs":{"repo":{"capture":1,"as":"repo"}},"each":{"path":"items.0.shown","line":"{text}"},"template":"{lines}","empty":"No docs gaps found.","source":{"url":"http://127.0.0.1:3002/requests/a03f2781-8f24-4d85-a10f-fefe1526b2fb","version":2}}'
+
+inputs:
+  type: object
+  properties:
+    repo:
+      type: string
+      description: "The GitHub repo to check, as owner/name. It is read from its default branch."
+  required:
+    - repo
+
+jobs:
+  - name: main
+    description: "Run adr-coverage once for a phrase agreed for it."
+    dependsOn: []
+    weight: 0
+    steps:
+      - name: run
+        description: "One docs answer for the repo: README, ADRs and shared files, with one line per gap."
+        dependsOn: []
+        weight: 0
+        allowFailure: false
+        task:
+          type: model_method
+          modelIdOrName: adr-coverage-model
+          methodName: run
+          inputs:
+            repo: ${{ inputs.repo }}

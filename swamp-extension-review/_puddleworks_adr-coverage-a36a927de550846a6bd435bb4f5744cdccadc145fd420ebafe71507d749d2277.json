@@ -1,0 +1,22 @@
+{
+  "extension": "@puddleworks/adr-coverage",
+  "version": "2026.12.11.1",
+  "reviewedAt": "2026-12-18T16:42:57Z",
+  "dimensions": [
+    {"id": "credentials-secrets", "verdict": "pass", "note": "Read gh.ts: gh uses its own sign-in, and no token is read, passed or stored. Both settings are non-secret, as the spec says. The committed vault file holds only the local_encryption config, no key or secret, and is not in the package. (carried from round 1)"},
+    {"id": "logging-quality", "verdict": "na", "note": "The method logs nothing. What it has to say is in the result resource and in its error messages. (carried from round 1)"},
+    {"id": "error-handling", "verdict": "pass", "note": "CR2 is fixed: NotFound carries the repo it was reading, and run catches it around every read, so a plain 403 on a contents or blobs call gives 'was not found.' for the right repo. Rate limit, SSO, 429, 5xx and timeout still fail the run with gh's message. An ADR symlink whose target is not a file is recorded with no problems (CR7, low)."},
+    {"id": "testing-completeness", "verdict": "pass", "note": "make test: 57 passed, 0 failed. Five new tests cover CR2 (repo and reference), CR3, CR4 and CR5 and assert the result. Every acceptance criterion maps to tests. Not tested: a 403 on the checked repo during the shared-file comparison, and a symlink whose target is not a file (CR7)."},
+    {"id": "idempotency-resilience", "verdict": "pass", "note": "Only GET calls, so a rerun is safe and writes a new version of one result. Each gh call stops at 15 s and at most 8 run at once. There are no retries; a failed call fails the run with its reason. (carried from round 1)"},
+    {"id": "api-contracts", "verdict": "pass", "note": "Inputs, settings and the answer's shape are unchanged and match the app spec; the recipe still reads items.0.shown and {text}. Symlink entries are now accepted from folder listings, and meta still requires type file. Checked by reading, not against live GitHub."},
+    {"id": "resource-management", "verdict": "pass", "note": "CR3 is fixed: each text diff gets timeout 1000 ms, diff 8.0.4 returns undefined past it, and the file is then reported as too different to diff. The limit is per file and the diff is synchronous, so several such files add up to about 1 s each. Child kill, output cap and size cap are unchanged."},
+    {"id": "published-surface-hygiene", "verdict": "pass", "note": "CR1 is fixed: README.md and CLAUDE.md give spec version 2 and hash 6a4cc546..., both hold the app spec's output text word for word, the recipe source is version 2, and the module doc no longer calls run a stub. Both files add two sentences on limits that the app spec lacks (CR8, low)."},
+    {"id": "schema-strictness", "verdict": "pass", "note": "Inputs, settings and the whole answer have typed zod schemas, with enums for gap kind, README and shared-file state. Repo names and shared paths are checked before any gh call. No any or passthrough. (carried from round 1)"},
+    {"id": "lifetime-gc", "verdict": "pass", "note": "The one result resource has lifetime infinite with garbageCollection 20, so old versions are bounded. (carried from round 1)"},
+    {"id": "crud-completeness", "verdict": "na", "note": "Read-only report with one run method. It creates nothing that would need update or delete. (carried from round 1)"},
+    {"id": "preflight-checks", "verdict": "pass", "note": "Bad repo, reference repo and shared paths are refused before any gh call, which a test asserts. A missing gh or sign-in fails at the first call with gh's message. (carried from round 1)"},
+    {"id": "instance-names", "verdict": "pass", "note": "Both workflows and README use adr-coverage-model. The data name is the fixed 'result', which the recipe's dataName matches. (carried from round 1)"},
+    {"id": "data-access", "verdict": "pass", "note": "The method writes through context.writeResource only and reads no stored data. No workflow uses data.latest, so the empty CONTRACTS map is right. (carried from round 1)"},
+    {"id": "version-upgrades", "verdict": "na", "note": "First release, so there is no earlier version to upgrade from. Manifest and model both say 2026.12.11.1. (carried from round 1)"}
+  ]
+}

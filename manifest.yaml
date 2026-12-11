@@ -1,12 +1,19 @@
 manifestVersion: 1
-name: "@puddleworks/puddle-template"
-version: "2026.10.26.1"
-description: "Placeholder extension from the puddle template. Replaced by the puddle's own."
+name: "@puddleworks/adr-coverage"
+version: "2026.12.11.1"
+description: "For one GitHub repo, read from its default branch, report whether README.md is present and not empty, which ADRs under docs/adr have a file name that is not numbered, no title, no Status line, or a \"rationale not recorded\" or \"Questions for User\" marker (with the line), and which listed shared files differ from, or are missing against, a reference repo, with a unified diff for each."
+repository: "https://github.com/puddle-works/adr-coverage"
+license: MIT
 visibility: private
+labels:
+  - puddlerouter-recipe
+  - effects-read
 additionalFiles:
   - README.md
   - LICENSE
+  - adr-coverage.app-definition.json
 models:
-  - example.ts
+  - adr_coverage.ts
 workflows:
-  - workflow-example.yaml
+  - workflow-adr-coverage.yaml
+  - workflow-adr-coverage-recipe.yaml
