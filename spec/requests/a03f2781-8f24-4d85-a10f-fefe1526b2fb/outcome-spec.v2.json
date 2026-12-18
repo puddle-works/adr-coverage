@@ -1,0 +1,106 @@
+{
+  "format": "puddleworks.dev/outcome-spec/v1",
+  "request": {
+    "id": "a03f2781-8f24-4d85-a10f-fefe1526b2fb",
+    "title": "Cross-repo docs and shared file consistency",
+    "initialDescription": "Check that projects have a README and well-formed ADRs, and that shared files are byte-identical across repos, with diffs where they drift.\n\nDredge found this in 3 agent sessions (Amp) and suggests a behavior named @puddleworks/adr-coverage. Scores out of 10: swampability 7, fun 4.3, enterprisiness 6. The ADR audit's identical-copy check is the same action as the shared file sync check..\n\nAmp (3):\n- https://ampcode.com/threads/T-01a22685-7583-70f8-bb3f-4e29c2db2dfc\n- https://ampcode.com/threads/T-01a22686-5f42-7032-9d6e-d1854283c95f\n- https://ampcode.com/threads/T-01a1bba4-1968-711b-b621-8b50efc0b816",
+    "currentProcess": "Done by hand in Amp sessions today. Commands seen:\n- git checkout -b puck/docs origin/main; git ls-files; cat README.md; cat manifest.yaml .swamp.yaml .gitignore; git log --format='%H%n%an %ad%n%B---' origin/main\n- cmp against GitHub contents",
+    "url": "http://127.0.0.1:3002/requests/a03f2781-8f24-4d85-a10f-fefe1526b2fb"
+  },
+  "specification": {
+    "version": 2,
+    "problemStatement": "To check a project's docs I look by hand for a README, read each ADR under docs/adr for a title, status and unfinished markers such as \"rationale not recorded\" or \"Questions for User\", and compare files that should be identical across repos against their GitHub copies with cmp. It is slow across many repos and drift goes unnoticed.",
+    "desiredOutcome": "A swamp behavior, @puddleworks/adr-coverage, that for one GitHub repo reports whether it has a README, which ADRs under docs/adr are missing a title or status or still contain unfinished markers, and which listed shared files differ from their reference copy, with a diff for each. A recipe answers \"docs check puddle-works/harvester\" without calling a model.",
+    "scope": {
+      "in": [
+        "One GitHub repo (owner/name), read from its default branch",
+        "README.md present and not empty",
+        "Each ADR file under docs/adr: numbered file name, a title, a Status line, and no \"rationale not recorded\" or \"Questions for User\" markers",
+        "A list of shared file paths with a reference repo, compared byte for byte, with a unified diff when they differ",
+        "The answer: each gap or drifting file by path"
+      ],
+      "out": [
+        "Writing or fixing READMEs, ADRs or shared files",
+        "Collecting decision history (see #143)",
+        "Checking several repos in one run"
+      ]
+    },
+    "constraints": [
+      "Read-only: it changes nothing but its own swamp data",
+      "Answered without calling any model",
+      "Uses the existing gh login; no credentials are recorded"
+    ],
+    "assumptions": [
+      "ADRs live under docs/adr with numbered Markdown file names such as 0001-title.md",
+      "gh is logged in with read access to the repos"
+    ],
+    "acceptanceCriteria": [
+      {
+        "id": "AC1",
+        "text": "Asked \"docs check puddle-works/harvester\", it reports whether the repo has a README and lists each ADR missing a title or status or containing \"rationale not recorded\" or \"Questions for User\", with the line"
+      },
+      {
+        "id": "AC2",
+        "text": "Asked \"docs check puddle-works/puddleworks-capture\", it does the same for puddle-works/puddleworks-capture"
+      },
+      {
+        "id": "AC3",
+        "text": "Given shared file paths and a reference repo, each file that is not byte-identical is listed with a unified diff, and a file missing on either side is reported as missing"
+      },
+      {
+        "id": "AC4",
+        "text": "When there are no gaps, the answer is \"No docs gaps found.\""
+      },
+      {
+        "id": "AC5",
+        "text": "A repo that does not exist is reported as not found, not as an error trace"
+      },
+      {
+        "id": "AC6",
+        "text": "It writes nothing outside swamp data"
+      }
+    ],
+    "recipe": {
+      "examples": [
+        {
+          "phrase": "docs check puddle-works/harvester",
+          "answer": "Whether puddle-works/harvester has a README, which ADRs are missing a title or status or have unfinished markers, and any shared files that differ from their reference."
+        },
+        {
+          "phrase": "docs check puddle-works/puddleworks-capture",
+          "answer": "The same docs report for puddle-works/puddleworks-capture."
+        }
+      ],
+      "pieces": [
+        {
+          "name": "repo",
+          "shape": "repo"
+        }
+      ],
+      "whenEmpty": "No docs gaps found.",
+      "candidateExtensions": []
+    },
+    "effects": {
+      "kind": "read",
+      "changes": []
+    },
+    "changeSummary": "The app must not name the owner: the unfinished marker it looks for is \"Questions for User\" (any letter case) instead of one that named the owner; existing markers of that kind are no longer flagged, which the owner accepts."
+  },
+  "agreement": {
+    "agreedBy": {
+      "name": "owner",
+      "email": ""
+    },
+    "agreedAt": "2026-12-11T18:37:44.869Z",
+    "specHash": "6a4cc54691c3d24c31ef2b91db7d7f75c33d4248ca9866c24b1eb270334b14cb"
+  },
+  "participants": [
+    {
+      "role": "outcome_owner",
+      "name": "owner",
+      "email": ""
+    }
+  ],
+  "openQuestions": [],
+  "exportedAt": "2026-12-11T18:37:55.470Z"
+}

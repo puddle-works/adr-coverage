@@ -1,0 +1,45 @@
+id: 646e7785-f620-46ab-b2e1-84cc2ec003d7
+name: "@puddleworks/adr-coverage"
+description: "For one GitHub repo, read from its default branch, report whether README.md is present and not empty, which ADRs under docs/adr have a file name that is not numbered, no title, no Status line, or a \"rationale not recorded\" or \"Questions for User\" marker (with the line), and which listed shared files differ from, or are missing against, a reference repo, with a unified diff for each."
+version: 1
+tags:
+  puddle: "true"
+  maxReruns: "5"
+  maxWallClock: "30m"
+
+inputs:
+  type: object
+  properties:
+    repo:
+      type: string
+      description: "The GitHub repo to check, as owner/name. It is read from its default branch."
+    referenceRepo:
+      type: string
+      description: "The repo, as owner/name, whose copies of the shared files are the reference, read from its default branch. Empty uses the defaultReferenceRepo setting."
+      default: ""
+    sharedFiles:
+      type: string
+      description: "Paths of the shared files to compare, separated by commas. Empty uses the defaultSharedFiles setting; when both are empty no shared files are compared."
+      default: ""
+  required:
+    - repo
+
+jobs:
+  - name: main
+    description: "Run adr-coverage once with the user's inputs."
+    dependsOn: []
+    weight: 0
+    steps:
+      - name: run
+        description: "Check the repo's README, ADRs under docs/adr and the listed shared files, and write one answer."
+        dependsOn: []
+        weight: 0
+        allowFailure: false
+        task:
+          type: model_method
+          modelIdOrName: adr-coverage-model
+          methodName: run
+          inputs:
+            repo: ${{ inputs.repo }}
+            referenceRepo: ${{ inputs.referenceRepo }}
+            sharedFiles: ${{ inputs.sharedFiles }}

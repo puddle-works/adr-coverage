@@ -1,0 +1,78 @@
+{
+  "apiVersion": "puddleworks.dev/app-spec/v1",
+  "kind": "AppSpec",
+  "name": "adr-coverage",
+  "title": "Cross-repo docs and shared file consistency",
+  "specification": {
+    "purpose": "For one GitHub repo, read from its default branch, report whether README.md is present and not empty, which ADRs under docs/adr have a file name that is not numbered, no title, no Status line, or a \"rationale not recorded\" or \"Questions for User\" marker (with the line), and which listed shared files differ from, or are missing against, a reference repo, with a unified diff for each.",
+    "inputs": [
+      {
+        "name": "repo",
+        "type": "string",
+        "description": "The GitHub repo to check, as owner/name. It is read from its default branch.",
+        "required": true
+      },
+      {
+        "name": "referenceRepo",
+        "type": "string",
+        "description": "The repo, as owner/name, whose copies of the shared files are the reference, read from its default branch. Empty uses the defaultReferenceRepo setting.",
+        "required": false,
+        "default": ""
+      },
+      {
+        "name": "sharedFiles",
+        "type": "string",
+        "description": "Paths of the shared files to compare, separated by commas. Empty uses the defaultSharedFiles setting; when both are empty no shared files are compared.",
+        "required": false,
+        "default": ""
+      }
+    ],
+    "output": "One answer for the repo: its default branch; README.md present, missing or empty (README.md at the root, any letter case; only whitespace counts as empty); each ADR under docs/adr (Markdown files directly in it, README.md skipped) with its problems: a file name that is not NNNN-title.md or ADR-NNN-title.md (any case), no # title, no Status line (a ## Status heading with text under it, or a line Status: ..., ## Status: ... or **Status:** ..., also as a list item, or a | Status | ... | table row), and each \"rationale not recorded\" or \"Questions for User\" marker, as whole words in any letter case, with its line number and text; a repo with no docs/adr is not a gap; each shared file as identical, differs, missing here or missing in the reference, compared byte for byte, with a unified diff when a text file differs (a binary file is reported without one); plus one text line per gap, by path, with each diff shown up to 40 lines then \"... N more lines\" (the full diff kept in the data), which is what the recipe shows. With no gaps the answer is \"No docs gaps found.\" A repo or reference repo that does not exist or gh cannot read gives the answer \"owner/name was not found.\", not an error. It writes nothing but its own swamp data, uses the existing gh login and calls no model.",
+    "outOfScope": [
+      "Writing or fixing READMEs, ADRs or shared files",
+      "Collecting decision history (see #143)",
+      "Checking several repos in one run"
+    ],
+    "settings": [
+      {
+        "name": "defaultReferenceRepo",
+        "description": "Reference repo (owner/name) used when a run gives no referenceRepo, so the recipe compares shared files. Empty by default.",
+        "sensitive": false
+      },
+      {
+        "name": "defaultSharedFiles",
+        "description": "Shared file paths, separated by commas, used when a run gives no sharedFiles. Empty by default, so nothing is compared until it is set.",
+        "sensitive": false
+      }
+    ],
+    "recipe": {
+      "examples": [
+        {
+          "phrase": "docs check puddle-works/harvester",
+          "answer": "Whether puddle-works/harvester has a README, which ADRs are missing a title or status or have unfinished markers, and any shared files that differ from their reference."
+        },
+        {
+          "phrase": "docs check puddle-works/puddleworks-capture",
+          "answer": "The same docs report for puddle-works/puddleworks-capture."
+        }
+      ],
+      "pieces": [
+        {
+          "name": "repo",
+          "shape": "repo"
+        }
+      ],
+      "whenEmpty": "No docs gaps found."
+    },
+    "recordedBy": "owner",
+    "recordedAt": "2026-11-30T17:55:15.556Z"
+  },
+  "delivery": {
+    "method": "packaged_script"
+  },
+  "source": {
+    "url": "http://127.0.0.1:3002/requests/a03f2781-8f24-4d85-a10f-fefe1526b2fb",
+    "version": 2,
+    "specHash": "6a4cc54691c3d24c31ef2b91db7d7f75c33d4248ca9866c24b1eb270334b14cb"
+  }
+}
