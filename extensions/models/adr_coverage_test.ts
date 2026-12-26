@@ -96,3 +96,94 @@ Deno.test("run writes one result resource with the arguments it ran with", async
   assertEquals(writes[0].data.args, args);
   assertEquals(ResultSchema.safeParse(writes[0].data).success, true);
 });
+
+// ---- compareBlobs ----
+
+const SHA = (c: string) => c.repeat(40);
+
+Deno.test("compareBlobs refuses a short commit or a branch before gh is called", async () => {
+  const { BlobArgsSchema, blobs } = await import("./adr_coverage.ts");
+  for (const commit of [SHA("1").slice(0, 7), "main"]) {
+    let calls = 0;
+    const gh = () => {
+      calls++;
+      return Promise.resolve({
+        code: 0,
+        stdout: "{}",
+        stderr: "",
+        timedOut: false,
+      });
+    };
+    const args = BlobArgsSchema.parse({
+      path: "LICENSE",
+      copies: [{ repo: "acme/a", commit: SHA("1") }, {
+        repo: "acme/b",
+        commit,
+      }],
+    });
+    let refused = "";
+    try {
+      await blobs(args, { gh });
+    } catch (error) {
+      refused = String(error);
+    }
+    assertEquals([refused.includes("full 40-character commit ID"), calls], [
+      true,
+      0,
+    ]);
+  }
+});
+
+Deno.test("compareBlobs takes 1 to 20 copies", async () => {
+  const { BlobArgsSchema } = await import("./adr_coverage.ts");
+  const one = { repo: "acme/a", commit: SHA("1") };
+  assertEquals(BlobArgsSchema.safeParse({ copies: [] }).success, false);
+  assertEquals(
+    BlobArgsSchema.safeParse({ copies: Array(21).fill(one) }).success,
+    false,
+  );
+  assertEquals(BlobArgsSchema.parse({ copies: [one] }), {
+    path: "",
+    copies: [{ ...one, path: "" }],
+  });
+});
+
+Deno.test("compareBlobs writes one blobs record that fits its schema", async () => {
+  const { BlobArgsSchema, BlobResultSchema } = await import(
+    "./adr_coverage.ts"
+  );
+  const answer = {
+    verdict: "all-match" as const,
+    copies: [{
+      repo: "acme/a",
+      commit: SHA("1"),
+      path: "LICENSE",
+      state: "found" as const,
+      blob: SHA("a"),
+      reason: null,
+    }],
+    groups: [{ blob: SHA("a"), copies: ["acme/a"], odd: false }],
+    text: `All 1 copies match: blob ${SHA("a")}.`,
+  };
+  using _ = stub(behaviour, "blobs", () => Promise.resolve(answer));
+  const written: unknown[][] = [];
+  const args = BlobArgsSchema.parse({
+    path: "LICENSE",
+    copies: [{ repo: "acme/a", commit: SHA("1") }],
+  });
+  const out = await model.methods.compareBlobs.execute(args, {
+    globalArgs: SETTINGS,
+    writeResource: (
+      spec: string,
+      name: string,
+      data: Record<string, unknown>,
+    ) => {
+      written.push([spec, name, data]);
+      return Promise.resolve({ name });
+    },
+  });
+  assertEquals(out, { dataHandles: [{ name: "blobs" }] });
+  assertEquals(written[0].slice(0, 2), ["blobs", "blobs"]);
+  const record = BlobResultSchema.parse(written[0][2]);
+  assertEquals(record.answer, answer);
+});

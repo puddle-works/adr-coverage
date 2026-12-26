@@ -5,10 +5,15 @@
  *
  * Output: One answer for the repo: its default branch, the README's state, each ADR under docs/adr with its problems, each shared file's state against the reference repo, and every gap with one line each ("No docs gaps found." when there are none).
  *
+ * `compareBlobs` takes one shared file and up to 20 repos, each at a full
+ * commit ID, reads the file's Git blob ID in each through gh, and says whether
+ * they all match, grouping the repos by blob ID (#754; docs/adr/0001, 0002).
+ *
  * Out of scope:
  * - Writing or fixing READMEs, ADRs or shared files
  * - Collecting decision history (see #143)
- * - Checking several repos in one run
+ * - Checking several repos' docs in one run (compareBlobs compares one file)
+ * - Short commit IDs or branch names for compareBlobs, which can move
  *
  * Built from the app spec `adr-coverage` (spec/app-spec.json), from a draft
  * that puddleworks-factory generated.
@@ -19,6 +24,7 @@ import { z } from "npm:zod@4";
 import { createTwoFilesPatch } from "npm:diff@8.0.4";
 import { type Gh, type GhResult, makeRealGh } from "./_lib/gh.ts";
 import { adrGaps, cutDiff, type Gap, gap, readmeState } from "./_lib/docs.ts";
+import { compareBlobs, copiesOf, MAX_COPIES } from "./_lib/blobs.ts";
 
 /** Settings fixed once per model instance by the builder, not the person running it. */
 export const GlobalArgsSchema = z.object({
@@ -590,8 +596,72 @@ export async function run(
   })];
 }
 
+/** Arguments for `compareBlobs`. */
+export const BlobArgsSchema = z.object({
+  path: z.string().default("").describe(
+    "The shared file's path in each repo, such as lib/shared.ts. A copy can give its own path when it lives elsewhere.",
+  ),
+  copies: z.array(z.object({
+    repo: z.string().describe("The repo, as owner/name."),
+    commit: z.string().describe(
+      "The full 40-character commit ID to read it at. Short IDs and branch names are refused.",
+    ),
+    path: z.string().default("").describe(
+      "This copy's path, when it isn't the shared path.",
+    ),
+  })).min(1).max(MAX_COPIES).describe(
+    `Up to ${MAX_COPIES} repos, each at a full commit ID.`,
+  ),
+});
+/** The inputs of one comparison. */
+export type BlobArgs = z.infer<typeof BlobArgsSchema>;
+
+/** The answer for one shared file across repos at commits. */
+export const BlobAnswerSchema = z.object({
+  verdict: z.enum(["all-match", "differ", "all-missing", "not-verified"]),
+  copies: z.array(z.object({
+    repo: z.string(),
+    commit: z.string(),
+    path: z.string(),
+    state: z.enum(["found", "missing", "unverifiable"]),
+    blob: z.string().nullable(),
+    reason: z.string().nullable(),
+  })),
+  groups: z.array(z.object({
+    blob: z.string(),
+    copies: z.array(z.string()),
+    odd: z.boolean(),
+  })),
+  text: z.string(),
+});
+/** The answer for one shared file. */
+export type BlobAnswer = z.infer<typeof BlobAnswerSchema>;
+
+/** One comparison's result, as written to the blobs resource. */
+export const BlobResultSchema = z.object({
+  args: BlobArgsSchema,
+  answer: BlobAnswerSchema,
+  ranAt: z.iso.datetime(),
+});
+/** One comparison's result. */
+export type BlobResult = z.infer<typeof BlobResultSchema>;
+
+/**
+ * For one shared file and up to 20 repos, each at a full commit ID, reads the
+ * file's Git blob ID in each through gh and says whether they all match,
+ * grouping the copies by blob ID. Everything given is checked before gh is
+ * called. Only GET calls; no file contents are kept.
+ */
+export async function blobs(
+  args: BlobArgs,
+  deps: Deps = { gh: makeRealGh() },
+): Promise<BlobAnswer> {
+  const copies = copiesOf(args.path, args.copies);
+  return await compareBlobs(limited(deps.gh, PARALLEL), copies);
+}
+
 /** What the run method calls. Tests swap `run` here to check the wiring without the real behaviour. */
-export const behaviour = { run };
+export const behaviour = { run, blobs };
 
 interface MethodContext {
   globalArgs: GlobalArgs;
@@ -605,13 +675,28 @@ interface MethodContext {
 /** The `@puddleworks/adr-coverage` model: one `run` method that writes one result. */
 export const model = {
   type: "@puddleworks/adr-coverage",
-  version: "2026.12.11.1",
+  version: "2026.12.26.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.26.1",
+      description:
+        "Adds the compareBlobs method and its blobs record; no settings changed",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     result: {
       description:
         "One answer for the repo: its default branch, the README's state, each ADR under docs/adr with its problems, each shared file's state against the reference repo, and every gap with one line each (\"No docs gaps found.\" when there are none).",
       schema: ResultSchema,
+      lifetime: "infinite" as const,
+      garbageCollection: 20,
+    },
+    blobs: {
+      description:
+        "One shared file across repos, each at a full commit ID: each copy's Git blob ID, or missing, or unverifiable with the reason; the copies grouped by blob ID with the odd ones marked; and a verdict of all-match, differ, all-missing or not-verified. Holds repo names, commit IDs and blob IDs, never file contents.",
+      schema: BlobResultSchema,
       lifetime: "infinite" as const,
       garbageCollection: 20,
     },
@@ -625,6 +710,21 @@ export const model = {
         const items = await behaviour.run(args, context.globalArgs);
         const result: Result = { args, items, ranAt: new Date().toISOString() };
         const handle = await context.writeResource("result", "result", result);
+        return { dataHandles: [handle] };
+      },
+    },
+    compareBlobs: {
+      description:
+        "For one shared file and up to 20 GitHub repos, each at a full 40-character commit ID, read the file's Git blob ID in each through gh and say whether they all match, grouping the repos by blob ID and naming any where the file is missing or that can't be read. Read-only.",
+      arguments: BlobArgsSchema,
+      execute: async (args: BlobArgs, context: MethodContext) => {
+        const answer = await behaviour.blobs(args);
+        const result: BlobResult = {
+          args,
+          answer,
+          ranAt: new Date().toISOString(),
+        };
+        const handle = await context.writeResource("blobs", "blobs", result);
         return { dataHandles: [handle] };
       },
     },

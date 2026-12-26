@@ -2,6 +2,10 @@
 
 For one GitHub repo, read from its default branch, report whether README.md is present and not empty, which ADRs under docs/adr have a file name that is not numbered, no title, no Status line, or a "rationale not recorded" or "Questions for User" marker (with the line), and which listed shared files differ from, or are missing against, a reference repo, with a unified diff for each.
 
+It can also check that one shared file is the same in up to 20 repos, each at
+a commit you name; see
+[Is one shared file the same everywhere, at given commits?](#is-one-shared-file-the-same-everywhere-at-given-commits)
+
 ## For the user
 
 Your builder will give you a one-line command to run it. It asks for the values below.
@@ -14,12 +18,80 @@ Your builder will give you a one-line command to run it. It asks for the values 
 
 **You get:** One answer for the repo: its default branch; README.md present, missing or empty (README.md at the root, any letter case; only whitespace counts as empty); each ADR under docs/adr (Markdown files directly in it, README.md skipped) with its problems: a file name that is not NNNN-title.md or ADR-NNN-title.md (any case), no # title, no Status line (a ## Status heading with text under it, or a line Status: ..., ## Status: ... or **Status:** ..., also as a list item, or a | Status | ... | table row), and each "rationale not recorded" or "Questions for User" marker, as whole words in any letter case, with its line number and text; a repo with no docs/adr is not a gap; each shared file as identical, differs, missing here or missing in the reference, compared byte for byte, with a unified diff when a text file differs (a binary file is reported without one); plus one text line per gap, by path, with each diff shown up to 40 lines then "... N more lines" (the full diff kept in the data), which is what the recipe shows. With no gaps the answer is "No docs gaps found." A repo or reference repo that does not exist or gh cannot read gives the answer "owner/name was not found.", not an error. It writes nothing but its own swamp data, uses the existing gh login and calls no model. A shared file over 6,000,000 bytes, or two copies too different to diff within a second, is reported as differing without a diff. A README.md or ADR that is a symlink to a file is read as that file.
 
+## Is one shared file the same everywhere, at given commits?
+
+Some files are copied into several repos, and a copy can drift. The
+`compareBlobs` method answers whether the copies are the same, each read at a
+commit you name, so the answer can't change under you when someone pushes.
+
+Git gives every version of a file a **blob ID**, a fingerprint of its exact
+bytes. Two copies with the same blob ID are byte for byte the same. For each
+repo it reads the file's blob ID at that commit through `gh`, then:
+
+- **all-match**: every copy has the file, and they share one blob ID, which
+  the answer gives;
+- **differ**: there are two or more blob IDs, or some copies have the file and
+  others don't. The copies are grouped by blob ID, and a group with fewer copies
+  than the biggest one is marked "odd one out";
+- **all-missing**: no copy has the file at its commit;
+- **not-verified**: no difference was seen, but some copies couldn't be read.
+
+A copy that can't be read is never counted as a match. It is listed as
+"unverifiable" with the reason: the repo isn't there or `gh` can't read it,
+the commit isn't in that repo, the path is a folder, or gh's own error, such as
+a rate limit. A file that isn't at its commit is listed as "missing".
+
+You give one path for all the copies and up to 20 repos, each with a **full
+40-character commit ID**. A copy that lives at another path in its repo can
+give its own. A short ID, a branch name or a tag is refused before anything is
+read, because those can point somewhere else tomorrow.
+
+A worked example. Save this as `blobs.yaml`:
+
+```yaml
+path: lib/shared.ts
+copies:
+  - repo: puddle-works/harvester
+    commit: 0a8bad8c5e8f0a3d4b2c1e9f7a6b5c4d3e2f1a0b
+  - repo: puddle-works/dredge
+    commit: 5c6ef290a677ec71d196ce9ff9c501891a50170e
+  - repo: puddle-works/capture
+    commit: 3f2a9c1e5b7d4a6c8e0f1a2b3c4d5e6f7a8b9c0d
+    path: vendor/shared.ts
+```
+
+and run:
+
+```bash
+swamp behavior run adr-coverage-model compareBlobs --input-file blobs.yaml
+```
+
+If the capture copy has drifted, the answer reads:
+
+```text
+The copies differ: 2 blob IDs across 3 copies.
+blob 8f3c2a…: puddle-works/harvester@0a8bad8c5e8f:lib/shared.ts, puddle-works/dredge@5c6ef290a677:lib/shared.ts
+blob 1b9d47… (odd one out): puddle-works/capture@3f2a9c1e5b7d:vendor/shared.ts
+```
+
+(blob IDs are shortened here; the answer gives them in full). The `blobs`
+record keeps each copy's repo, commit, path, state, blob ID and reason, and
+the groups. It never keeps file contents. It only reads, through `gh api`,
+with the `gh` login you already have; it never shows or stores the token. See
+[ADR 0001](docs/adr/0001-compare-blobs-in-adr-coverage.md) and
+[ADR 0002](docs/adr/0002-only-full-commit-ids.md).
+
 ## For the builder
 
 First draft generated by puddleworks-factory from the app spec `adr-coverage`.
 See [CLAUDE.md](CLAUDE.md) for the bounded purpose and what is out of scope.
 
 Spec: [where it was agreed](http://127.0.0.1:3002/requests/a03f2781-8f24-4d85-a10f-fefe1526b2fb), version 2, hash `6a4cc54691c3d24c31ef2b91db7d7f75c33d4248ca9866c24b1eb270334b14cb`.
+
+`compareBlobs` comes from request de972293-b3ae-4060-ac43-9ba228df3bbe (#754),
+spec version 1, hash
+`60c7bd8349784152c7eec5292db204f6aef41bd402789451699fc49ffb2f8071`, copied in
+`spec/requests/de972293-b3ae-4060-ac43-9ba228df3bbe/`.
 
 - Extension: `@puddleworks/adr-coverage` in `extensions/models/adr_coverage.ts`
 - Entry point: workflow `@puddleworks/adr-coverage` in

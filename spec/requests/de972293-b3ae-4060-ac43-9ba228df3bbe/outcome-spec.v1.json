@@ -1,0 +1,78 @@
+{
+  "kind": "app",
+  "problemStatement": "Some code is copied into more than one repo, and a copy can drift. Checking means resolving the file's Git blob ID in each repo at a named commit by hand. @puddleworks/adr-coverage, built for #163's cross-repo shared-file consistency, reads listed shared files on each repo's default branch only, not at given commits.",
+  "desiredOutcome": "A new version of @puddleworks/adr-coverage with a method that, for one shared file and a list of repos each at a full commit ID, resolves the file's Git blob ID in each and says whether they all match, grouping the repos by blob ID.",
+  "scope": {
+    "in": [
+      "One file path, or a path per repo when the copy lives at a different place in each, and up to 20 repo and full commit ID pairs",
+      "Blob IDs read through gh from GitHub, read-only",
+      "Answers: all match, or the groups of repos that share each blob ID, and any repo where the file is missing at that commit"
+    ],
+    "out": [
+      "Changing any repo or copying files",
+      "Short commit IDs or branch names, which can move"
+    ]
+  },
+  "constraints": [
+    "Read-only; gh needs read access only and its token is never shown or stored",
+    "A commit or repo it can't read is reported as unverifiable with the reason, never as a match",
+    "Answered without calling any model",
+    "The package's README explains in plain language what it is for and how to use it, and significant decisions are recorded as ADRs in docs/adr/NNNN-title.md with Status, Context, Decision and Consequences; both are brought up to date in this version"
+  ],
+  "assumptions": [
+    "Recommended choice T754-1 (a): add it to adr-coverage, which owns shared-file consistency, rather than a new package",
+    "Recommended choice T754-2 (a): only full 40-character commit IDs are taken"
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC1",
+      "text": "Three stand-in repos with the same blob at their commits answer 'all match' with the blob ID"
+    },
+    {
+      "id": "AC2",
+      "text": "When one repo's copy differs, the answer groups the repos by blob ID and names the odd one"
+    },
+    {
+      "id": "AC3",
+      "text": "A repo without the file at its commit is reported missing there"
+    },
+    {
+      "id": "AC4",
+      "text": "A short commit ID or a branch name is refused before anything is read"
+    },
+    {
+      "id": "AC5",
+      "text": "An unreadable repo is reported unverifiable with the reason"
+    },
+    {
+      "id": "AC6",
+      "text": "Tests use a stand-in gh; no test reads GitHub"
+    },
+    {
+      "id": "AC7",
+      "text": "The README describes the new behaviour in plain language with a worked example, and an ADR records each recommended choice named in this spec"
+    }
+  ],
+  "recipe": {
+    "examples": [],
+    "pieces": [],
+    "whenEmpty": "",
+    "candidateExtensions": []
+  },
+  "effects": {
+    "kind": "read",
+    "changes": []
+  },
+  "risk": "low",
+  "complexity": "small",
+  "security": [
+    "Read-only; records hold repo names, commit IDs and blob IDs, never file contents"
+  ],
+  "approvers": [
+    "Nobody else for the spec. Building needs the portfolio manager's admission, and any publish goes through the portfolio manager under Mark's rules."
+  ],
+  "environment": "Mark's Mac or an orb with gh signed in with read access",
+  "operationalExpectations": [
+    "Run on demand; nothing is scheduled"
+  ]
+}
