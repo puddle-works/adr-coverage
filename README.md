@@ -26,7 +26,10 @@ commit you name, so the answer can't change under you when someone pushes.
 
 Git gives every version of a file a **blob ID**, a fingerprint of its exact
 bytes. Two copies with the same blob ID are byte for byte the same. For each
-repo it reads the file's blob ID at that commit through `gh`, then:
+repo it reads git's own record of that commit through `gh`, then each folder
+on the path in turn, and takes the file's entry there. Only a regular file
+counts (plain or executable). A symbolic link or a submodule at the path is
+never taken as the file, even when it points at a copy. Then:
 
 - **all-match**: every copy has the file, and they share one blob ID, which
   the answer gives;
@@ -37,9 +40,14 @@ repo it reads the file's blob ID at that commit through `gh`, then:
 - **not-verified**: no difference was seen, but some copies couldn't be read.
 
 A copy that can't be read is never counted as a match. It is listed as
-"unverifiable" with the reason: the repo isn't there or `gh` can't read it,
-the commit isn't in that repo, the path is a folder, or gh's own error, such as
-a rate limit. A file that isn't at its commit is listed as "missing".
+"unverifiable" with one of a few fixed reasons: the repo isn't there or `gh`
+can't read it, the commit isn't in that repo, the path is a folder, a link or
+a submodule, a folder on the way is too big for GitHub to list, GitHub's
+answer didn't match what was asked, gh timed out, or GitHub answered with an
+HTTP error, such as 403 for a rate limit. The record keeps only that reason
+and the HTTP status: never gh's own messages or anything else GitHub sent,
+which could hold file contents or a token. A file that isn't at its commit is
+listed as "missing".
 
 You give one path for all the copies and up to 20 repos, each with a **full
 40-character commit ID**. A copy that lives at another path in its repo can
@@ -114,7 +122,12 @@ a list of paths separated by commas, such as
 
 It needs the GitHub CLI, `gh`, signed in with read access to the repos it
 checks. It only reads them, through `gh api`, and writes nothing but its own
-result.
+result. Every `gh api` call goes to github.com, whatever `GH_HOST` or gh's
+config say. gh gets only what it needs to find its own sign-in (`HOME`,
+`XDG_CONFIG_HOME`, `GH_CONFIG_DIR`, `GH_TOKEN`, `GITHUB_TOKEN`) and the
+`PATH`. Nothing else in your environment reaches it, including the enterprise
+tokens, `GH_DEBUG` and any pager; its pager is set to `cat`. See
+[ADR 0003](docs/adr/0003-gh-reads-github-com-with-its-own-sign-in-only.md).
 
 Run it:
 

@@ -68,24 +68,59 @@ async function readTail(
 }
 
 /**
- * A {@link Gh} that runs the gh CLI at `path`. gh uses its own sign-in; no
- * token is read or passed here. At the time limit gh is killed and its
- * output streams are cancelled, so a child that holds them open can't keep
- * the run waiting.
+ * The caller's variables gh keeps: where to find its own sign-in (its config
+ * folder, or a token it was given), and the PATH. GH_HOST, the enterprise
+ * tokens, GH_DEBUG, the pager and everything else are left out, so nothing
+ * points gh at another host, prints its requests, or pipes its output.
  */
-export function makeRealGh(path = "gh"): Gh {
+const KEPT = [
+  "PATH",
+  "HOME",
+  "XDG_CONFIG_HOME",
+  "GH_CONFIG_DIR",
+  "GH_TOKEN",
+  "GITHUB_TOKEN",
+];
+
+/** gh's environment, built from the caller's. Exported for its tests. */
+export function ghEnv(env: Record<string, string>): Record<string, string> {
+  const kept: Record<string, string> = {};
+  for (const k of KEPT) if (env[k] !== undefined) kept[k] = env[k];
+  return {
+    ...kept,
+    GH_PROMPT_DISABLED: "1",
+    NO_COLOR: "1",
+    GH_NO_UPDATE_NOTIFIER: "1",
+    GH_PAGER: "cat",
+  };
+}
+
+/** An `api` call pinned to github.com, whatever gh's config says. */
+export function pinned(args: string[]): string[] {
+  return args[0] === "api"
+    ? ["api", "--hostname", "github.com", ...args.slice(1)]
+    : args;
+}
+
+/**
+ * A {@link Gh} that runs the gh CLI at `path` with {@link ghEnv} and
+ * {@link pinned} arguments. gh uses its own sign-in; no token is read or
+ * shown here. At the time limit gh is killed and its output streams are
+ * cancelled, so a child that holds them open can't keep the run waiting.
+ */
+export function makeRealGh(
+  path = "gh",
+  env: () => Record<string, string> = () => Deno.env.toObject(),
+): Gh {
   return async (args, options = {}) => {
     const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     let child: Deno.ChildProcess;
     try {
       // swamp-quality-ignore deno-command
       child = new Deno.Command(path, {
-        args,
-        env: {
-          GH_PROMPT_DISABLED: "1",
-          NO_COLOR: "1",
-          GH_NO_UPDATE_NOTIFIER: "1",
-        },
+        args: pinned(args),
+        clearEnv: true,
+        env: ghEnv(env()),
         stdin: "null",
         stdout: "piped",
         stderr: "piped",

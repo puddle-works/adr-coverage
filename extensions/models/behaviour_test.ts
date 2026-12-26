@@ -808,7 +808,7 @@ Deno.test("R2-F1: the real runner runs gh, returns its output and exit code, and
   const real = makeRealGh(gh);
   assertEquals(await real(["api", "repos/a/b"]), {
     code: 3,
-    stdout: "args:api repos/a/b\n",
+    stdout: "args:api --hostname github.com repos/a/b\n",
     stderr: "err\n",
     timedOut: false,
   });

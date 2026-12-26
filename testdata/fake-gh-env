@@ -1,0 +1,5 @@
+#!/bin/sh
+# A stand-in for gh that prints its arguments and environment, for the
+# tests of what the real runner passes gh (extensions/models/_lib/gh.ts).
+echo "args:$*"
+env

@@ -49,9 +49,22 @@ export interface BlobAnswer {
 /** The most copies one run compares. */
 export const MAX_COPIES = 20;
 
-const REPO = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
-/** A full SHA-1 commit ID; nothing shorter, and no branch or tag name. */
+/** A GitHub owner: letters, digits and single hyphens, not starting with one. */
+const OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?!-))*$/;
+/** A GitHub repo name. */
+const NAME = /^[\w.-]{1,100}$/;
+/** A full SHA-1 ID; nothing shorter, and no branch or tag name. */
 const COMMIT = /^[0-9a-fA-F]{40}$/;
+const SHA = /^[0-9a-f]{40}$/;
+
+/** Whether text is a GitHub owner/name, with no `.` or `..` part. */
+function isRepo(text: string): boolean {
+  const parts = text.split("/");
+  if (parts.length !== 2) return false;
+  const [owner, name] = parts;
+  return owner.length <= 39 && OWNER.test(owner) && NAME.test(name) &&
+    name !== "." && name !== ".." && !name.startsWith("-");
+}
 
 /** Refuses a path that isn't plainly inside a repo. */
 function checkPath(path: string): string {
@@ -85,9 +98,9 @@ export function copiesOf(
   return given.map((g, i) => {
     const repo = g.repo.trim();
     const commit = g.commit.trim();
-    if (!REPO.test(repo)) {
+    if (!isRepo(repo)) {
       throw new Error(
-        `copy ${i + 1}: repo must be owner/name; got "${g.repo}".`,
+        `copy ${i + 1}: repo must be a GitHub owner/name; got "${g.repo}".`,
       );
     }
     if (!COMMIT.test(commit)) {
@@ -115,23 +128,92 @@ export function copiesOf(
   });
 }
 
-function httpStatus(r: GhResult): number | null {
+/**
+ * Why a copy can't be read. Only these fixed reasons, with an HTTP status
+ * where there is one, reach the record: never gh's output or anything from
+ * GitHub's answer, which could hold file contents or a token.
+ */
+export const REASONS = {
+  timedOut: "gh timed out",
+  notStarted: "gh could not start",
+  notJson: "GitHub's answer was not JSON",
+  commitMismatch: "GitHub's answer for the commit did not match it",
+  repoMismatch: "GitHub's answer for the repo did not match it",
+  treeMismatch: "GitHub's answer for a folder on the path did not match it",
+  truncated: "a folder on the path is too big for GitHub to list in full",
+  commitNotInRepo: "the commit is not in the repo",
+  repoNotFound: "the repo was not found, or gh can't read it",
+  folder: "the path is a folder at that commit, not a file",
+  notRegular:
+    "the path is not a regular file at that commit (a symlink, a submodule or another kind of entry)",
+  throughLink:
+    "a folder on the path is a symlink or a submodule at that commit",
+} as const;
+
+/** A failed gh call as a fixed reason: its HTTP status, or how it failed. */
+function failure(r: GhResult): { status: number | null; reason: string } {
+  if (r.timedOut) return { status: null, reason: REASONS.timedOut };
+  if (r.code === null) return { status: null, reason: REASONS.notStarted };
   const m = /\(HTTP (\d{3})\)/.exec(r.stderr);
-  return m ? Number(m[1]) : null;
+  const status = m ? Number(m[1]) : null;
+  return {
+    status,
+    reason: status === null
+      ? `gh failed with exit code ${r.code}`
+      : `GitHub answered HTTP ${status}`,
+  };
 }
 
-/** gh's own words for a failure, on one line. */
-function said(r: GhResult): string {
-  if (r.timedOut) return "gh timed out";
-  const text = (r.stderr.trim() || r.stdout.trim() || `exit code ${r.code}`)
-    .replace(/\s+/g, " ");
-  return text.length > 300 ? `${text.slice(0, 299)}…` : text;
+type Got =
+  | { ok: true; body: unknown }
+  | { ok: false; status: number | null; reason: string };
+
+/** One GET through gh api: the parsed answer, or a fixed reason. */
+async function get(gh: Gh, endpoint: string): Promise<Got> {
+  const r = await gh(["api", endpoint]);
+  if (r.timedOut || r.code !== 0) return { ok: false, ...failure(r) };
+  try {
+    return { ok: true, body: JSON.parse(r.stdout) };
+  } catch {
+    return { ok: false, status: null, reason: REASONS.notJson };
+  }
 }
 
-const encodePath = (p: string) =>
-  p.split("/").map(encodeURIComponent).join("/");
+const field = (v: unknown, k: string): unknown =>
+  typeof v === "object" && v !== null && !Array.isArray(v)
+    ? (v as Record<string, unknown>)[k]
+    : undefined;
 
-/** One copy's blob ID, or why there is none. */
+/** A tree entry as the git trees API gives it. */
+interface Entry {
+  path: string;
+  type: string;
+  mode: string;
+  sha: string;
+}
+
+function entries(body: unknown): Entry[] | null {
+  const list = field(body, "tree");
+  if (!Array.isArray(list)) return null;
+  return list.flatMap((e) => {
+    const [path, type, mode, sha] = ["path", "type", "mode", "sha"].map((k) =>
+      field(e, k)
+    );
+    return typeof path === "string" && typeof type === "string" &&
+        typeof mode === "string" && typeof sha === "string"
+      ? [{ path, type, mode, sha }]
+      : [];
+  });
+}
+
+/** Modes of a regular file in git: plain or executable. */
+const REGULAR = new Set(["100644", "100755"]);
+
+/**
+ * One copy's blob ID, read from git's own objects at the commit: the commit,
+ * then each folder's tree down the path, then the file's entry, which must be
+ * a regular file. Only commit and tree IDs go into the URLs.
+ */
 async function look(gh: Gh, c: Copy): Promise<CopyState> {
   const base = { ...c, blob: null, reason: null };
   const unverifiable = (reason: string): CopyState => ({
@@ -139,49 +221,66 @@ async function look(gh: Gh, c: Copy): Promise<CopyState> {
     state: "unverifiable",
     reason,
   });
-  const r = await gh([
-    "api",
-    `repos/${c.repo}/contents/${encodePath(c.path)}?ref=${c.commit}`,
-  ]);
-  if (r.code === 0 && !r.timedOut) {
-    let got: unknown;
-    try {
-      got = JSON.parse(r.stdout);
-    } catch {
-      return unverifiable("gh gave an answer that is not JSON");
+  const missing: CopyState = { ...base, state: "missing" };
+  const commit = await get(gh, `repos/${c.repo}/git/commits/${c.commit}`);
+  if (!commit.ok) {
+    if (commit.status !== 404 && commit.status !== 422) {
+      return unverifiable(commit.reason);
     }
-    if (Array.isArray(got)) {
-      return unverifiable(`${c.path} is a folder at that commit, not a file`);
-    }
-    const { type, sha } = (got ?? {}) as { type?: unknown; sha?: unknown };
-    if (
-      type === "file" && typeof sha === "string" && /^[0-9a-f]{40}$/.test(sha)
-    ) {
-      return { ...base, state: "found", blob: sha };
+    // The commit or the repo isn't there. Find out which.
+    const repo = await get(gh, `repos/${c.repo}`);
+    if (repo.ok) {
+      const name = field(repo.body, "full_name");
+      return unverifiable(
+        typeof name === "string" && name.toLowerCase() === c.repo.toLowerCase()
+          ? REASONS.commitNotInRepo
+          : REASONS.repoMismatch,
+      );
     }
     return unverifiable(
-      `${c.path} is not a plain file at that commit (${String(type)})`,
+      repo.status === 404 ? REASONS.repoNotFound : repo.reason,
     );
   }
-  if (r.timedOut || httpStatus(r) !== 404) return unverifiable(said(r));
-  // 404: the file, the commit or the repo isn't there. Find out which.
-  const commit = await gh(["api", `repos/${c.repo}/commits/${c.commit}`]);
-  if (commit.code === 0 && !commit.timedOut) {
-    return { ...base, state: "missing" };
+  let tree = field(field(commit.body, "tree"), "sha");
+  if (
+    field(commit.body, "sha") !== c.commit || typeof tree !== "string" ||
+    !SHA.test(tree)
+  ) {
+    return unverifiable(REASONS.commitMismatch);
   }
-  const status = httpStatus(commit);
-  if (commit.timedOut || (status !== 404 && status !== 422)) {
-    return unverifiable(said(commit));
+  const parts = c.path.split("/");
+  for (const [i, part] of parts.entries()) {
+    const listed = await get(gh, `repos/${c.repo}/git/trees/${tree}`);
+    if (!listed.ok) return unverifiable(listed.reason);
+    const list = entries(listed.body);
+    if (field(listed.body, "sha") !== tree || list === null) {
+      return unverifiable(REASONS.treeMismatch);
+    }
+    if (field(listed.body, "truncated") === true) {
+      return unverifiable(REASONS.truncated);
+    }
+    const entry = list.find((e) => e.path === part);
+    if (!entry) return missing;
+    if (i === parts.length - 1) {
+      if (entry.type === "tree") return unverifiable(REASONS.folder);
+      if (
+        entry.type === "blob" && REGULAR.has(entry.mode) && SHA.test(entry.sha)
+      ) {
+        return { ...base, state: "found", blob: entry.sha };
+      }
+      return unverifiable(REASONS.notRegular);
+    }
+    if (
+      entry.type === "tree" && entry.mode === "040000" && SHA.test(entry.sha)
+    ) {
+      tree = entry.sha;
+    } else if (entry.type === "blob" && REGULAR.has(entry.mode)) {
+      return missing; // A file where the path needs a folder.
+    } else {
+      return unverifiable(REASONS.throughLink);
+    }
   }
-  const repo = await gh(["api", `repos/${c.repo}`]);
-  if (repo.code === 0 && !repo.timedOut) {
-    return unverifiable(`commit ${c.commit} is not in ${c.repo}`);
-  }
-  return unverifiable(
-    httpStatus(repo) === 404
-      ? `${c.repo} was not found, or gh can't read it`
-      : said(repo),
-  );
+  return missing;
 }
 
 const label = (c: Copy) =>
