@@ -33,19 +33,54 @@ Deno.test("every workflow has its own UUID id", async () => {
   assertEquals(new Set(ids).size, ids.length, "two workflows share an id");
 });
 
-Deno.test("the packaged workflows name no local address, and the recipe has no source", async () => {
-  // The recipe is packaged and published, so it can't point at a Capture
-  // running on the builder's machine. The router accepts only an https or
-  // local http source url, and drops any other; the agreed spec is copied
-  // under spec/requests/ instead (README, "For the builder").
+/** A local address or a home folder: the builder's machine, never a reader's. */
+const LOCAL =
+  /\b(?:localhost|127(?:\.\d{1,3}){1,3}|0\.0\.0\.0|[\w-]+\.local)\b|\[::1?\]|\/(?:home|Users)\//i;
+
+/** The files the package holds: the manifest, what it lists, and each model's own imports. */
+async function packaged(): Promise<string[]> {
+  const root = new URL("../../", import.meta.url);
   const manifest = parse(
-    await Deno.readTextFile(new URL("../../manifest.yaml", import.meta.url)),
-  ) as { workflows: string[] };
-  for (const name of manifest.workflows) {
-    const text = await Deno.readTextFile(new URL(name, dir));
-    assert(
-      !/127\.0\.0\.1|localhost/.test(text),
-      `${name} names a local address`,
+    await Deno.readTextFile(new URL("manifest.yaml", root)),
+  ) as { additionalFiles?: string[]; models?: string[]; workflows?: string[] };
+  const files = new Set<string>([
+    "manifest.yaml",
+    ...(manifest.additionalFiles ?? []),
+    ...(manifest.workflows ?? []).map((w) => `workflows/${w}`),
+  ]);
+  const queue = (manifest.models ?? []).map((m) => `extensions/models/${m}`);
+  while (queue.length) {
+    const file = queue.shift()!;
+    if (files.has(file)) continue;
+    files.add(file);
+    const text = await Deno.readTextFile(new URL(file, root));
+    for (const m of text.matchAll(/from\s+"(\.{1,2}\/[^"]+)"/g)) {
+      queue.push(
+        new URL(m[1], new URL(file, root)).href.slice(root.href.length),
+      );
+    }
+  }
+  return [...files];
+}
+
+Deno.test("no packaged file names a local address or a home folder, and the recipe has no source", async () => {
+  // The package is published, so nothing in it can point at a Capture or a
+  // folder on the builder's machine. The router accepts only an https or
+  // local http source url, and drops any other; the agreed spec is copied
+  // under spec/requests/ instead (README, "For the builder"). The copies
+  // there aren't packaged and keep the address they were agreed with.
+  const files = await packaged();
+  for (const want of ["README.md", "extensions/models/_lib/docs.ts"]) {
+    assert(files.includes(want), `${want} is not among ${files}`);
+  }
+  const root = new URL("../../", import.meta.url);
+  for (const file of files) {
+    const lines = (await Deno.readTextFile(new URL(file, root))).split("\n");
+    const at = lines.findIndex((l) => LOCAL.test(l));
+    assertEquals(
+      at,
+      -1,
+      `${file}:${at + 1} names a local address or home folder`,
     );
   }
   const wf = parse(

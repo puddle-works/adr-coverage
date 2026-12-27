@@ -123,6 +123,9 @@ See [CLAUDE.md](CLAUDE.md) for the bounded purpose and what is out of scope.
 Spec: version 2, hash
 `6a4cc54691c3d24c31ef2b91db7d7f75c33d4248ca9866c24b1eb270334b14cb`, copied in
 [`spec/requests/a03f2781-8f24-4d85-a10f-fefe1526b2fb/`](spec/requests/a03f2781-8f24-4d85-a10f-fefe1526b2fb/).
+The request link inside those copies points at the Capture on the machine where
+the spec was agreed, so it can't be opened from here; the copies are kept
+exactly as agreed, because their hash depends on it.
 
 `compareBlobs` comes from request de972293-b3ae-4060-ac43-9ba228df3bbe (#754),
 spec version 1, hash
