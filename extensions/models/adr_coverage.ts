@@ -660,7 +660,7 @@ export async function blobs(
   return await compareBlobs(limited(deps.gh, PARALLEL), copies);
 }
 
-/** What the run method calls. Tests swap `run` here to check the wiring without the real behaviour. */
+/** What the two methods call: `run` for run and `blobs` for compareBlobs. Tests swap them here to check the wiring without the real behaviour. */
 export const behaviour = { run, blobs };
 
 interface MethodContext {
@@ -672,7 +672,7 @@ interface MethodContext {
   ) => Promise<{ name: string }>;
 }
 
-/** The `@puddleworks/adr-coverage` model: one `run` method that writes one result. */
+/** The `@puddleworks/adr-coverage` model: `run` writes one result, and `compareBlobs` writes one blobs record. */
 export const model = {
   type: "@puddleworks/adr-coverage",
   version: "2026.12.26.1",
