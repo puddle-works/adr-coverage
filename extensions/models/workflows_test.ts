@@ -83,6 +83,13 @@ Deno.test("the local-address pattern finds a builder's addresses, not ordinary t
     "C:\\\\Users\\\\b",
     "http://100.101.102.103:3002",
     "http://100.64.0.1:3002",
+    "http://100.127.255.254:3002",
+    "http://100.99.0.1:3002",
+    "run it in `~/dev/x`",
+    "(~/dev/x)",
+    "HOME=~/dev/x",
+    '"~/dev/x"',
+    "~/.ssh/id_rsa",
   ];
   const plain = [
     "a file of 127.5 MB",

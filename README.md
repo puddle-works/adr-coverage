@@ -200,17 +200,18 @@ for the extension's latest published version, with a 30-second limit
 (`.github/scripts/published-check.sh`):
 
 - a 200 whose latest version is exactly the manifest version skips the dry run
-  with an "already published" notice, since the dry run would only refuse that
-  version;
+  with an "already published" notice, since the dry run would refuse that
+  version anyway (but see below);
 - a 404, or a 200 with a different or missing version, runs the dry run, and a
   failed dry run still fails CI;
 - any other answer, or no answer, fails CI.
 
-The skip looks only at the version. So after a release, a change to the packaged
-files that doesn't bump the version also skips the dry run, and CI stays green
-even if the dry run would fail on it. That failure shows as soon as the version
-is bumped for the next release, because a new version is always dry-run, so
-nothing broken can be published, but CI won't flag it until then.
+The skip looks only at the version. So after a release, any change that doesn't
+bump the version also skips the dry run, whether it changes the packaged files
+or CI's own publish step, and CI stays green even if the dry run would fail on
+it. That failure shows as soon as the version is bumped for the next release,
+because a new version is always dry-run, so nothing that fails the dry run can
+be published, but CI won't flag it until then.
 
 See
 [ADR 0004](docs/adr/0004-skip-the-publish-dry-run-for-a-published-version.md).

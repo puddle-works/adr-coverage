@@ -32,13 +32,15 @@ still fails CI.
 - Main stays green after a release until the next change, without a bump just to
   quiet CI.
 - A new version is still dry-run on every push, and its failures still show.
-- The skip looks only at the version string. After a release, a push that
-  changes packaged code without bumping the version also skips the dry run, so
-  CI stays green even when the dry run (bundling, swamp's checks and the publish
-  tests) would fail on that change. The failure shows when the next version is
-  dry-run, before anything is published, but not on the push that caused it.
-  Closing the gap would mean skipping only when the packaged files are unchanged
-  since the commit that set the version; that was left for later.
+- The skip looks only at the version string. After a release, every push that
+  doesn't bump the version skips the dry run, so CI stays green even when the
+  dry run (bundling, swamp's checks and the publish tests) would fail. That
+  covers a change to packaged code and also a change to the publish job itself,
+  such as its visibility input in ci.yml. The failure shows when the next
+  version is dry-run, before anything is published, but not on the push that
+  caused it. Closing the gap would mean skipping only when the packaged files
+  and `.github/workflows/ci.yml` are unchanged since the commit that set the
+  version; that was left for later.
 - CI now depends on the registry answering; when it doesn't, CI fails and has to
   be rerun.
 - The script's behaviour is tested with a stand-in curl
