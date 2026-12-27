@@ -39,8 +39,11 @@ Deno.test("every workflow has its own UUID id", async () => {
  * digit or dot running into it, a short loopback form or a `.local` name after
  * `//` or `@`, or a `.local` name with a port. So "127.5 MB", "gh 2.127.0" and
  * "settings.local.json" are ordinary text. The full addresses include the
- * shared range 100.64/10 that Tailscale and carrier NAT use. A home folder is
- * `/home/`, `/Users/` or `/root/`; `~/` only at the start of a word and not as
+ * shared range 100.64/10 that Tailscale and carrier NAT use; `0.0.0.0/0`, a
+ * route, is not an address. `[::1]` counts unless a name or `]` runs into it,
+ * so "arr[::1]" is code. A home folder is `/home/`, `/Users/` or `/root/`
+ * unless a name runs into it, so a URL path such as "swamp.club/home/" is
+ * ordinary text; `~/` only at the start of a word and not as
  * `~/.config/`, so the docs can name gh's own config folder; or a Windows
  * `C:\Users\` with one backslash or two, as a TS or JSON string writes it.
  */
@@ -48,12 +51,12 @@ const LOCAL = new RegExp(
   [
     String.raw`\blocalhost\b`,
     String
-      .raw`(?<![\w.])(?:127(?:\.\d{1,3}){3}|0\.0\.0\.0|10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2}|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])(?:\.\d{1,3}){2})(?!\.?\d)`,
+      .raw`(?<![\w.])(?:127(?:\.\d{1,3}){3}|0\.0\.0\.0(?!\/\d)|10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2}|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])(?:\.\d{1,3}){2})(?!\.?\d)`,
     String.raw`(?:\/\/|@)127(?:\.\d{1,3}){1,2}(?![.\d])`,
     String.raw`(?:\/\/|@)[\w-]+(?:\.[\w-]+)*\.local(?![\w-]|\.[\w-])`,
     String.raw`\b[\w-]+\.local:\d`,
-    String.raw`\[::1?\]`,
-    String.raw`\/(?:home|Users|root)\/`,
+    String.raw`(?<![\w\]])\[::1?\]`,
+    String.raw`(?<![\w.-])\/(?:home|Users|root)\/`,
     String.raw`(?<![\w./~-])~\/(?!\.config\/)`,
     String.raw`\b[a-z]:\\{1,2}Users\\{1,2}`,
   ].join("|"),
@@ -90,6 +93,12 @@ Deno.test("the local-address pattern finds a builder's addresses, not ordinary t
     "HOME=~/dev/x",
     '"~/dev/x"',
     "~/.ssh/id_rsa",
+    "file:///home/builder/spec",
+    "C:/Users/builder/spec",
+    "path=/home/builder",
+    '"/Users/builder"',
+    "listen on [::1]",
+    "([::1]:3002)",
   ];
   const plain = [
     "a file of 127.5 MB",
@@ -113,6 +122,11 @@ Deno.test("the local-address pattern finds a builder's addresses, not ordinary t
     "backup~/old",
     "http://100.63.0.1:3002",
     "http://100.128.0.1:3002",
+    "https://swamp.club/home/",
+    "https://github.com/Users/foo",
+    "see docs/home/x",
+    "arr[::1]",
+    "a 0.0.0.0/0 route",
   ];
   for (const t of found) assert(LOCAL.test(t), `should match: ${t}`);
   for (const t of plain) assert(!LOCAL.test(t), `should not match: ${t}`);
@@ -120,11 +134,16 @@ Deno.test("the local-address pattern finds a builder's addresses, not ordinary t
 
 /**
  * The relative modules a source file imports: `from "./x.ts"` (import and
- * re-export), a side-effect `import "./x.ts"` and a dynamic `import("./x.ts")`.
+ * re-export), a side-effect `import "./x.ts"` and a dynamic `import("./x.ts")`,
+ * in double or single quotes.
  */
 function relativeImports(text: string): string[] {
-  return [...text.matchAll(/\b(?:from|import)\s*\(?\s*"(\.{1,2}\/[^"]+)"/g)]
-    .map((m) => m[1]);
+  return [
+    ...text.matchAll(
+      /\b(?:from|import)\s*\(?\s*(["'])(\.{1,2}\/(?:(?!\1).)+)\1/g,
+    ),
+  ]
+    .map((m) => m[2]);
 }
 
 Deno.test("the import walk follows every relative import form", () => {
@@ -136,6 +155,7 @@ Deno.test("the import walk follows every relative import form", () => {
     'export const lazy = () => import("./_lib/e.ts");',
     'const f = await import( "./_lib/f.ts" );',
     'import { z } from "jsr:@std/assert@1";',
+    "import { h } from './_lib/h.ts';",
     'const note = "see ./_lib/g.ts";',
   ].join("\n");
   assertEquals(relativeImports(text), [
@@ -145,6 +165,7 @@ Deno.test("the import walk follows every relative import form", () => {
     "./_lib/d.ts",
     "./_lib/e.ts",
     "./_lib/f.ts",
+    "./_lib/h.ts",
   ]);
 });
 
