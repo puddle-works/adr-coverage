@@ -68,12 +68,13 @@ A copy that can't be read is never counted as a match. It is listed as
 can't read it, the commit isn't in that repo, the path is a folder, a link or a
 submodule, a folder on the way is too big for GitHub to list, GitHub's answer
 didn't match what was asked, GitHub's listing of a folder on the way had an
-entry without a usable name, type, mode or ID (then nothing in that listing is
-trusted, so the file is never called missing from it), gh timed out, or GitHub
-answered with an HTTP error, such as 403 for a rate limit. The record keeps only
-that reason and the HTTP status: never gh's own messages or anything else GitHub
-sent, which could hold file contents or a token. A file that isn't at its commit
-is listed as "missing".
+entry without a usable name, type, mode or ID, or with an empty name or one
+containing "/" (then nothing in that listing is trusted, so the file is never
+called missing from it), gh timed out, or GitHub answered with an HTTP error,
+such as 403 for a rate limit. The record keeps only that reason and the HTTP
+status: never gh's own messages or anything else GitHub sent, which could hold
+file contents or a token. A file that isn't at its commit is listed as
+"missing".
 
 You give one path for all the copies and up to 20 repos, each with a **full
 40-character commit ID**. A copy that lives at another path in its repo can give
@@ -161,11 +162,15 @@ The two methods start `gh` differently:
 - `compareBlobs` gives each `gh api` call `--hostname github.com`, whatever
   `GH_HOST` says. gh gets only what it needs to find its own sign-in (`HOME`,
   `XDG_CONFIG_HOME`, `GH_CONFIG_DIR`, `GH_TOKEN`, `GITHUB_TOKEN`), the `PATH`,
-  and how to reach GitHub: the proxy variables (`HTTPS_PROXY`, `HTTP_PROXY`,
-  `ALL_PROXY`, `NO_PROXY`, in either letter case) and your own certificates
-  (`SSL_CERT_FILE`, `SSL_CERT_DIR`). Nothing else in your environment reaches
-  it, including `GH_HOST`, the enterprise tokens, `GH_DEBUG` and any pager; its
-  pager is set to `cat`.
+  and the proxy and certificate variables `HTTPS_PROXY`, `HTTP_PROXY`,
+  `ALL_PROXY` and `NO_PROXY` (in either letter case), `SSL_CERT_FILE` and
+  `SSL_CERT_DIR`. These are passed on unchanged; which of them gh acts on is up
+  to gh, and adr-coverage has not checked that a proxy set only in `ALL_PROXY`
+  is used. Nothing else in your environment reaches it, including `GH_HOST`, the
+  enterprise tokens, `GH_DEBUG` and any pager; its pager is set to `cat`. A
+  sign-in that gh keeps outside its config folder, such as in a system keyring,
+  may need variables that are dropped here; if gh can't sign in, each copy is
+  reported unverifiable, never missing or matched.
 
 **Your own gh configuration is trusted as yours.** Both methods read gh's config
 in your config folder, as gh always does. A setting there, such as `api_host` or

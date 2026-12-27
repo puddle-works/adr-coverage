@@ -709,6 +709,10 @@ Deno.test("C3: a tree listing with a malformed entry is unverifiable, never miss
     { type: 7, mode: "100644", sha: B1 },
     { type: "blob", mode: "100644", sha: 12 },
     { path: null, type: "blob", mode: "100644", sha: B1 },
+    // L1: a name git can't hold in one folder, empty or with a slash in it.
+    { path: "", type: "blob", mode: "100644", sha: B1 },
+    { path: "x/shared.ts", type: "blob", mode: "100644", sha: B1 },
+    { path: "shared.ts/", type: "blob", mode: "100644", sha: B1 },
   ];
   for (const item of bad) {
     const shapes: Record<string, Item>[] = [

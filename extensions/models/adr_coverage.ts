@@ -675,12 +675,18 @@ interface MethodContext {
 /** The `@puddleworks/adr-coverage` model: `run` writes one result, and `compareBlobs` writes one blobs record. */
 export const model = {
   type: "@puddleworks/adr-coverage",
-  version: "2026.12.26.1",
+  version: "2026.12.27.1",
   upgrades: [
     {
       toVersion: "2026.12.26.1",
       description:
         "Adds the compareBlobs method and its blobs record; no settings changed",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.27.1",
+      description:
+        "A folder listing with an empty or slash-containing name is unverifiable; no settings changed",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

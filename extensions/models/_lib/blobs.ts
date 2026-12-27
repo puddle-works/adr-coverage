@@ -196,8 +196,9 @@ interface Entry {
 
 /**
  * The listing's entries; null when it has no list, and "malformed" when any
- * entry lacks a string path, type, mode or ID. One such entry makes the whole
- * listing untrusted: absence from it can't mean the file is missing.
+ * entry lacks a string path, type, mode or ID, or has a name no folder can
+ * hold: empty, or with a "/" in it. One such entry makes the whole listing
+ * untrusted: absence from it can't mean the file is missing.
  */
 function entries(body: unknown): Entry[] | null | "malformed" {
   const list = field(body, "tree");
@@ -209,7 +210,8 @@ function entries(body: unknown): Entry[] | null | "malformed" {
     );
     if (
       typeof path !== "string" || typeof type !== "string" ||
-      typeof mode !== "string" || typeof sha !== "string"
+      typeof mode !== "string" || typeof sha !== "string" ||
+      path === "" || path.includes("/")
     ) return "malformed";
     found.push({ path, type, mode, sha });
   }

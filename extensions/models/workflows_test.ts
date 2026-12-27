@@ -33,9 +33,100 @@ Deno.test("every workflow has its own UUID id", async () => {
   assertEquals(new Set(ids).size, ids.length, "two workflows share an id");
 });
 
-/** A local address or a home folder: the builder's machine, never a reader's. */
-const LOCAL =
-  /\b(?:localhost|127(?:\.\d{1,3}){1,3}|0\.0\.0\.0|[\w-]+\.local)\b|\[::1?\]|\/(?:home|Users)\//i;
+/**
+ * A local address or a home folder: the builder's machine, never a reader's.
+ * Addresses count only where they stand as a host: a full IPv4 address with no
+ * digit or dot running into it, a short loopback form or a `.local` name after
+ * `//` or `@`, or a `.local` name with a port. So "127.5 MB", "gh 2.127.0" and
+ * "settings.local.json" are ordinary text.
+ */
+const LOCAL = new RegExp(
+  [
+    String.raw`\blocalhost\b`,
+    String
+      .raw`(?<![\w.])(?:127(?:\.\d{1,3}){3}|0\.0\.0\.0|10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2})(?!\.?\d)`,
+    String.raw`(?:\/\/|@)127(?:\.\d{1,3}){1,2}(?![.\d])`,
+    String.raw`(?:\/\/|@)[\w-]+(?:\.[\w-]+)*\.local(?![\w-]|\.[\w-])`,
+    String.raw`\b[\w-]+\.local:\d`,
+    String.raw`\[::1?\]`,
+    String.raw`\/(?:home|Users|root)\/`,
+    String.raw`~\/`,
+    String.raw`\b[a-z]:\\Users\\`,
+  ].join("|"),
+  "i",
+);
+
+Deno.test("the local-address pattern finds a builder's addresses, not ordinary text", () => {
+  const found = [
+    "http://127.0.0.1:3002/requests/x",
+    "http://127.0.0.2:3002",
+    "http://127.1:3002/requests/x",
+    "listen on 127.0.0.1",
+    "http://0.0.0.0:3002",
+    "http://LOCALHOST:3002",
+    "http://builder-laptop.local:3002",
+    "builder-laptop.local:3002",
+    "http://[::1]:3002",
+    "/home/builder/spec",
+    "/Users/builder/spec",
+    "/root/spec",
+    "~/capture/spec",
+    String.raw`C:\Users\builder\spec`,
+    "http://192.168.1.20:3002",
+    "http://10.0.4.7:3002",
+    "http://172.16.0.9:3002",
+    "http://172.31.255.1:3002",
+  ];
+  const plain = [
+    "a file of 127.5 MB",
+    "gh 2.127.0 or later",
+    "deno 1.127.3",
+    "took 127.3 s",
+    "line 127.0",
+    "context.local is set",
+    "this.local",
+    "foo-bar.local.ts",
+    "copy .claude/settings.local.json",
+    "locale and local files",
+    "v2026.12.7",
+    "blob 127aef0",
+    "deno 2.10.1.4",
+    "http://172.32.0.1:3002",
+    "http://192.169.1.1",
+  ];
+  for (const t of found) assert(LOCAL.test(t), `should match: ${t}`);
+  for (const t of plain) assert(!LOCAL.test(t), `should not match: ${t}`);
+});
+
+/**
+ * The relative modules a source file imports: `from "./x.ts"` (import and
+ * re-export), a side-effect `import "./x.ts"` and a dynamic `import("./x.ts")`.
+ */
+function relativeImports(text: string): string[] {
+  return [...text.matchAll(/\b(?:from|import)\s*\(?\s*"(\.{1,2}\/[^"]+)"/g)]
+    .map((m) => m[1]);
+}
+
+Deno.test("the import walk follows every relative import form", () => {
+  const text = [
+    'import { a } from "./_lib/a.ts";',
+    'import type { B } from "../b.ts";',
+    'export { c } from "./_lib/c.ts";',
+    'import "./_lib/d.ts";',
+    'export const lazy = () => import("./_lib/e.ts");',
+    'const f = await import( "./_lib/f.ts" );',
+    'import { z } from "jsr:@std/assert@1";',
+    'const note = "see ./_lib/g.ts";',
+  ].join("\n");
+  assertEquals(relativeImports(text), [
+    "./_lib/a.ts",
+    "../b.ts",
+    "./_lib/c.ts",
+    "./_lib/d.ts",
+    "./_lib/e.ts",
+    "./_lib/f.ts",
+  ]);
+});
 
 /** The files the package holds: the manifest, what it lists, and each model's own imports. */
 async function packaged(): Promise<string[]> {
@@ -54,9 +145,9 @@ async function packaged(): Promise<string[]> {
     if (files.has(file)) continue;
     files.add(file);
     const text = await Deno.readTextFile(new URL(file, root));
-    for (const m of text.matchAll(/from\s+"(\.{1,2}\/[^"]+)"/g)) {
+    for (const spec of relativeImports(text)) {
       queue.push(
-        new URL(m[1], new URL(file, root)).href.slice(root.href.length),
+        new URL(spec, new URL(file, root)).href.slice(root.href.length),
       );
     }
   }
