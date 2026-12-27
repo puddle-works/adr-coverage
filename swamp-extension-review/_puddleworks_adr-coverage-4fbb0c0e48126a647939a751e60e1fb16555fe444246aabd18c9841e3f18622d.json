@@ -1,0 +1,82 @@
+{
+  "extension": "@puddleworks/adr-coverage",
+  "version": "2026.12.26.1",
+  "reviewedAt": "2026-12-27T08:31:22Z",
+  "dimensions": [
+    {
+      "id": "credentials-secrets",
+      "verdict": "pass",
+      "note": "Neither method shows or stores a token, and the records never hold one. run keeps its unchanged gh launch (the caller's environment, with prompts, colour and the update notice off). compareBlobs clears the environment and passes gh only PATH, HOME, the gh config folders, GH_TOKEN/GITHUB_TOKEN (passed through to gh unchanged, never read by the model), the proxy variables and the CA file settings (ADR 0003). GH_HOST, the enterprise tokens, GH_DEBUG, pagers and every other variable are dropped, and each api call is pinned to --hostname github.com. A failed copy's reason is one of a fixed set of messages or an HTTP status, never gh's output or GitHub's answer. The blobs record holds repo names, commit IDs, paths and blob IDs, never file contents. Where the cleared environment can break a sign-in, see published-surface-hygiene (L3)."
+    },
+    {
+      "id": "logging-quality",
+      "verdict": "na",
+      "note": "Neither method logs. What each has to say is in its record (result or blobs), its error messages and, for compareBlobs, each copy's reason."
+    },
+    {
+      "id": "error-handling",
+      "verdict": "issue",
+      "note": "Low (L1, carried): a tree listing with an entry whose name is empty or contains '/' is not treated as malformed, so the copy is reported missing instead of unverifiable, and a listing with two entries of the same name takes the first. GitHub does not send such listings, so the risk is a wrong answer on a corrupt response only, and neither case is tested. Otherwise compareBlobs never fails the whole run for one bad copy: a 404 or 422 on the commit gives unverifiable (the commit is not in the repo, the repo answered with another name, or the repo was not found), as do a failed tree call, rate limits, SSO blocks, 5xx, time-outs, non-JSON answers, mismatched or truncated listings, entries without a string path, type, mode or ID, symlinks and submodules. A copy is missing only when the file is absent from a well-formed listing at that commit or a regular file sits where a folder is needed. run's handling is unchanged since 2026.12.11.1: a 404, or a 403 that is not a rate limit or SSO block, gives the answer 'owner/name was not found.', and any other failure fails the run with gh's message."
+    },
+    {
+      "id": "testing-completeness",
+      "verdict": "issue",
+      "note": "Low. 82 tests pass offline on the pinned cache with read, run and env permissions only, no write (adr_coverage 10, behaviour 38, blobs 20, docs 12, workflows 2). The second workflows test reads the packaged file set from the manifest (the manifest, its additional files, both workflows, the model and the three files it imports), checks every line for a local address or home folder, and checks the recipe has no source. In this review at this version, each of the earlier survivors of that check (IPv6 loopback, 0.0.0.0, upper-case and other 127 forms, a .local host, a home folder, and the old spec link put back into README, the app definition or the model), applied one at a time, failed exactly that test (81 passed, 1 failed). Two lows are carried: (AC754-9) its import walk follows only double-quoted 'from' imports, so a side-effect import, a dynamic import or a single-quoted import of a new file would go unchecked, and its pattern does not catch a LAN IP address (a side-effect import, a dynamic import and a LAN IP address each passed 82/0 here), a root or tilde home folder, a Windows user folder or an .internal host; (AC754-10) its pattern can also flag ordinary text such as a version or size starting with 127 and a decimal point, a '.local' property or file name, or a public URL with a home or Users folder segment, which would fail the test with a confusing but file:line-named message. Neither affects the files as they are. Not tested: the empty-name and duplicate-name listings (L1)."
+    },
+    {
+      "id": "idempotency-resilience",
+      "verdict": "pass",
+      "note": "Both methods make only GET calls through gh api (two call sites, each passing only 'api' and an endpoint), so a rerun is safe and writes a new version of its one record. Each gh call stops at 15 s, at most 8 run at once, and there are no retries. compareBlobs takes only full 40-character commit IDs, so the same inputs give the same answer later."
+    },
+    {
+      "id": "api-contracts",
+      "verdict": "pass",
+      "note": "run's arguments, settings and answer schemas are unchanged since 2026.12.11.1, and the recipe still reads items.0.shown and {text} from the result record. The recipe no longer carries the optional source field, which held only a request link; the router does not need it. compareBlobs takes a path and 1 to 20 copies of repo, full commit and an optional own path, and answers with a verdict of all-match, differ, all-missing or not-verified, each copy as found, missing or unverifiable, and groups by blob ID with odd ones marked, as the #754 outcome spec (hash 60c7bd83...8071) and README describe. Checked by reading and by stand-in gh tests, not against live GitHub."
+    },
+    {
+      "id": "resource-management",
+      "verdict": "pass",
+      "note": "Each gh call has a 15 s limit, after which gh is killed and its streams are cancelled, and each stream keeps at most 8 MiB (the end of it). At most 8 calls run at once and at most 20 copies are taken, so one compareBlobs run makes a bounded number of calls. compareBlobs reads tree listings and blob IDs only, never file contents."
+    },
+    {
+      "id": "published-surface-hygiene",
+      "verdict": "issue",
+      "note": "Low only. The packaged files (manifest, README, LICENSE, app definition, both workflows, the model and its three imports) name no local address, home folder or machine-specific host: the earlier spec link to the builder's local Capture is gone from README and CLAUDE.md, and the recipe no longer has a source pointing there. README, CLAUDE.md, ADRs 0001-0003 and the method descriptions match the code, and both model doc comments now describe the two methods and their two records. Carried lows: (L2) README and ADR 0003 present ALL_PROXY as a way to reach GitHub, but gh's Go HTTP client reads only HTTP_PROXY, HTTPS_PROXY and NO_PROXY, so a SOCKS-only setup would not get through; (L3) the cleared environment drops DBUS_SESSION_BUS_ADDRESS and XDG_RUNTIME_DIR, and on Windows APPDATA, USERPROFILE and SYSTEMROOT, so ADR 0003's claim that a gh auth login sign-in keeps working overstates it for keyring sign-ins on non-systemd Linux sessions and, on Windows, for any gh auth login sign-in (not run here; each copy then fails safe as unverifiable); (AC754-3) the spec copies under spec/, which are not packaged but are in the public repository, still hold the request link to the builder's local Capture, and README now says that link can't be opened and that the copies are kept exactly as exported. README links to spec/, CLAUDE.md and docs/adr resolve on GitHub but not inside the package, which ships only README, LICENSE and the app definition besides code and workflows."
+    },
+    {
+      "id": "schema-strictness",
+      "verdict": "pass",
+      "note": "compareBlobs' arguments, answer and record have typed zod schemas, with enums for verdict and copy state and 1 to 20 copies. Repo names, paths and commit IDs are checked before any gh call, and short IDs, branch names and duplicate copies are refused (ADR 0002). Malformed tree entries make the copy unverifiable rather than being trusted. The model code has no any, z.any, z.unknown or passthrough."
+    },
+    {
+      "id": "lifetime-gc",
+      "verdict": "pass",
+      "note": "Both records, result and blobs, have lifetime infinite with garbageCollection 20, so old versions are bounded."
+    },
+    {
+      "id": "crud-completeness",
+      "verdict": "na",
+      "note": "Read-only report with two read methods, run and compareBlobs. It creates nothing outside swamp that would need update or delete."
+    },
+    {
+      "id": "preflight-checks",
+      "verdict": "pass",
+      "note": "compareBlobs refuses no copies, more than 20 copies, bad repo names, bad paths, a commit that is not a full 40-character ID and a copy listed twice, before any gh call; tests assert no call is made. run's checks are unchanged. A missing gh shows as 'gh could not start' per copy for compareBlobs, and as gh's own message for run."
+    },
+    {
+      "id": "instance-names",
+      "verdict": "pass",
+      "note": "Both workflows and the README use adr-coverage-model, and both workflows call run. The data names are the fixed 'result' and 'blobs'; the recipe's dataName matches 'result'. No workflow calls compareBlobs."
+    },
+    {
+      "id": "data-access",
+      "verdict": "pass",
+      "note": "Both methods write through context.writeResource only and read no stored data. No workflow uses data.latest, so the empty CONTRACTS map is right."
+    },
+    {
+      "id": "version-upgrades",
+      "verdict": "pass",
+      "note": "manifest.yaml and the model both say 2026.12.26.1, which is not yet published (only 2026.12.11.1 is, per the registry read on record; not rechecked here, as this review ran offline). The model has one upgrade, to 2026.12.26.1, which keeps settings as they were and records that compareBlobs and its blobs record were added; existing result records stay readable because run's schema is unchanged."
+    }
+  ]
+}
