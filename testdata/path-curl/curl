@@ -1,0 +1,11 @@
+#!/bin/sh
+# A stand-in for curl in the tests of .github/scripts/published-check.sh.
+# It prints its arguments to stderr, then answers as FAKE_CODE and FAKE_BODY
+# say: the body, a newline and the status code, as `-w '\n%{http_code}'` does.
+# With FAKE_FAIL set it gives no answer and exits as curl does on a timeout.
+echo "curl-args:$*" >&2
+if [ -n "${FAKE_FAIL:-}" ]; then
+  echo "curl: (28) Operation timed out" >&2
+  exit 28
+fi
+printf '%s\n%s' "${FAKE_BODY:-}" "${FAKE_CODE:-200}"

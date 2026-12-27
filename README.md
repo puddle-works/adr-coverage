@@ -195,4 +195,16 @@ $DENO test --allow-read --allow-run --allow-env extensions/models/
 
 CI (`.github/workflows/ci.yml`) runs the tests and a publish dry run. The dry
 run needs two repository secrets, `SWAMP_API_KEY` and `SWAMP_SIGNIN_TOKEN`:
-`swamp auth token create` prints both.
+`swamp auth token create` prints both. Before the dry run, CI asks the registry
+for the extension's latest published version, with a 30-second limit
+(`.github/scripts/published-check.sh`):
+
+- a 200 whose latest version is exactly the manifest version skips the dry run
+  with an "already published" notice, since the dry run would only refuse that
+  version;
+- a 404, or a 200 with a different or missing version, runs the dry run, and a
+  failed dry run still fails CI;
+- any other answer, or no answer, fails CI.
+
+See
+[ADR 0004](docs/adr/0004-skip-the-publish-dry-run-for-a-published-version.md).

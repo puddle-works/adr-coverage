@@ -24,7 +24,22 @@ jobs:
     uses: puddle-works/puddle-tooling/.github/workflows/guardrails-check.yml@v0.2.2
     with:
       tooling-ref: v0.2.2
+  # The publish dry run refuses a version that is already published, so after
+  # a release it would fail on main until the next bump. Skip it only when the
+  # manifest version is exactly the registry's latest; any other registry
+  # answer fails this job, and every other publish failure still fails.
+  published:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      already: ${{ steps.check.outputs.already }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - id: check
+        run: bash .github/scripts/published-check.sh
   publish:
+    needs: published
+    if: needs.published.outputs.already != 'true'
     uses: puddle-works/puddle-tooling/.github/workflows/publish.yml@v0.2.2
     with:
       visibility: public # must equal visibility: in manifest.yaml
