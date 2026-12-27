@@ -675,7 +675,7 @@ interface MethodContext {
 /** The `@puddleworks/adr-coverage` model: `run` writes one result, and `compareBlobs` writes one blobs record. */
 export const model = {
   type: "@puddleworks/adr-coverage",
-  version: "2026.12.27.1",
+  version: "2026.12.27.2",
   upgrades: [
     {
       toVersion: "2026.12.26.1",
@@ -687,6 +687,12 @@ export const model = {
       toVersion: "2026.12.27.1",
       description:
         "A folder listing with an empty or slash-containing name is unverifiable; no settings changed",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.27.2",
+      description:
+        "Tests and docs only: wider local-address checks on packaged files, and the CI dry-run gap documented; no settings changed",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

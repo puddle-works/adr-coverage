@@ -206,5 +206,11 @@ for the extension's latest published version, with a 30-second limit
   failed dry run still fails CI;
 - any other answer, or no answer, fails CI.
 
+The skip looks only at the version. So after a release, a change to the packaged
+files that doesn't bump the version also skips the dry run, and CI stays green
+even if the dry run would fail on it. That failure shows as soon as the version
+is bumped for the next release, because a new version is always dry-run, so
+nothing broken can be published, but CI won't flag it until then.
+
 See
 [ADR 0004](docs/adr/0004-skip-the-publish-dry-run-for-a-published-version.md).

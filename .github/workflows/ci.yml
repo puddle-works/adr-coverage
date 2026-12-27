@@ -27,7 +27,9 @@ jobs:
   # The publish dry run refuses a version that is already published, so after
   # a release it would fail on main until the next bump. Skip it only when the
   # manifest version is exactly the registry's latest; any other registry
-  # answer fails this job, and every other publish failure still fails.
+  # answer fails this job. While the version is unchanged, the skip also hides
+  # dry-run failures of changes to packaged files; the next version bump runs
+  # the dry run again and shows them (ADR 0004).
   published:
     runs-on: ubuntu-24.04
     timeout-minutes: 5

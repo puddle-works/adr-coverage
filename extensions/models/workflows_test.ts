@@ -38,20 +38,24 @@ Deno.test("every workflow has its own UUID id", async () => {
  * Addresses count only where they stand as a host: a full IPv4 address with no
  * digit or dot running into it, a short loopback form or a `.local` name after
  * `//` or `@`, or a `.local` name with a port. So "127.5 MB", "gh 2.127.0" and
- * "settings.local.json" are ordinary text.
+ * "settings.local.json" are ordinary text. The full addresses include the
+ * shared range 100.64/10 that Tailscale and carrier NAT use. A home folder is
+ * `/home/`, `/Users/` or `/root/`; `~/` only at the start of a word and not as
+ * `~/.config/`, so the docs can name gh's own config folder; or a Windows
+ * `C:\Users\` with one backslash or two, as a TS or JSON string writes it.
  */
 const LOCAL = new RegExp(
   [
     String.raw`\blocalhost\b`,
     String
-      .raw`(?<![\w.])(?:127(?:\.\d{1,3}){3}|0\.0\.0\.0|10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2})(?!\.?\d)`,
+      .raw`(?<![\w.])(?:127(?:\.\d{1,3}){3}|0\.0\.0\.0|10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2}|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])(?:\.\d{1,3}){2})(?!\.?\d)`,
     String.raw`(?:\/\/|@)127(?:\.\d{1,3}){1,2}(?![.\d])`,
     String.raw`(?:\/\/|@)[\w-]+(?:\.[\w-]+)*\.local(?![\w-]|\.[\w-])`,
     String.raw`\b[\w-]+\.local:\d`,
     String.raw`\[::1?\]`,
     String.raw`\/(?:home|Users|root)\/`,
-    String.raw`~\/`,
-    String.raw`\b[a-z]:\\Users\\`,
+    String.raw`(?<![\w./~-])~\/(?!\.config\/)`,
+    String.raw`\b[a-z]:\\{1,2}Users\\{1,2}`,
   ].join("|"),
   "i",
 );
@@ -76,6 +80,9 @@ Deno.test("the local-address pattern finds a builder's addresses, not ordinary t
     "http://10.0.4.7:3002",
     "http://172.16.0.9:3002",
     "http://172.31.255.1:3002",
+    "C:\\\\Users\\\\b",
+    "http://100.101.102.103:3002",
+    "http://100.64.0.1:3002",
   ];
   const plain = [
     "a file of 127.5 MB",
@@ -93,6 +100,12 @@ Deno.test("the local-address pattern finds a builder's addresses, not ordinary t
     "deno 2.10.1.4",
     "http://172.32.0.1:3002",
     "http://192.169.1.1",
+    "build 1.10.0.0.1",
+    "10.0.0.1.5",
+    "~/.config/gh",
+    "backup~/old",
+    "http://100.63.0.1:3002",
+    "http://100.128.0.1:3002",
   ];
   for (const t of found) assert(LOCAL.test(t), `should match: ${t}`);
   for (const t of plain) assert(!LOCAL.test(t), `should not match: ${t}`);
