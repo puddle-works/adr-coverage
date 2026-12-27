@@ -1,0 +1,82 @@
+{
+  "extension": "@puddleworks/adr-coverage",
+  "version": "2026.12.27.1",
+  "reviewedAt": "2026-12-27T09:23:19Z",
+  "dimensions": [
+    {
+      "id": "credentials-secrets",
+      "verdict": "pass",
+      "note": "Unchanged in this range: gh.ts and the gh launch code are not in the aae0b86..aade59f diff. Neither method shows or stores a token. run keeps its original gh launch. compareBlobs clears the environment and passes gh only the names in KEPT (gh.ts:78-96): PATH, HOME, XDG_CONFIG_HOME, GH_CONFIG_DIR, GH_TOKEN/GITHUB_TOKEN (passed on unchanged, never read by the model), the proxy variables in both cases, and SSL_CERT_FILE/SSL_CERT_DIR. It pins each call to --hostname github.com. Copy reasons are fixed phrases or an HTTP status only. The new CI check (.github/scripts/published-check.sh) runs in a job given no secrets and makes one unauthenticated GET; it is CI-only and not packaged."
+    },
+    {
+      "id": "logging-quality",
+      "verdict": "na",
+      "note": "Neither method logs (no console calls outside tests). Results go to the result and blobs records, error messages, and each copy's reason. The CI check prints one ::notice:: or ::error:: line naming the extension, its version and the registry status code."
+    },
+    {
+      "id": "error-handling",
+      "verdict": "issue",
+      "note": "Low. L1 is fixed: entries() (blobs.ts:211-215) now treats an empty name or a name containing '/' as malformed, so the copy gets the existing malformedTree reason (unverifiable, never missing), with no new reason or field. blobs_test C3 covers '', 'x/shared.ts' and 'shared.ts/'. Mutants that drop the empty check or test only a leading slash fail C3. The duplicate-name half of the carried L1 is still open: a listing with two entries of the same name takes the first (blobs.ts:275), and no test covers it. Git does not write such trees, so it matters only for a corrupt answer. The CI check fails closed: under set -euo pipefail, a curl failure or timeout (--max-time 30), any status other than 200/404, or a 200 that is not JSON fails the published job, so publish is skipped and the run fails. Everything else is unchanged from 2026.12.26.1."
+    },
+    {
+      "id": "testing-completeness",
+      "verdict": "issue",
+      "note": "Low. The suite passes offline, 87 passed and 0 failed (adr_coverage 10, behaviour 38, blobs 20, ci 3, docs 12, workflows 4), with read, run and env permissions only, under unshare -cn on the pinned cache. AC754-9 and AC754-10 are mostly closed. The import walk now follows side-effect and dynamic imports. The pattern now covers 10/8, 192.168/16, 172.16/12, /root/, ~/ and C:\\Users\\, and treats '127.5 MB' and 'settings.local.json' as ordinary text (18 should-match and 15 should-not-match cases). I spot-checked 8 builder mutants (c1, l1, l7, k1, s4, s6, s7, s9) and each gave the expected result. Open lows from this review: (AC754L-2) a Windows home written with escaped backslashes in a TS or JSON string, and a 100.64/10 address, both pass the packaged-file test (my mutants W1 and W2 gave 87/0); (AC754L-3) removing the full-address lookbehind or lookahead still passes 87/0, because no case like 'build 1.10.0.0.1' or '10.0.0.1.5' is tested; (AC754L-4) '~/.config/gh', CIDR prose such as '10.0.0.0/8', and a public URL with '/root/' are flagged as leaks, which is a loud false positive and not a leak. ci_test.ts tests published-check.sh with a stand-in curl; mutants for no strict mode, any 2xx, and no job timeout survive, but each still fails safe. Carried: the duplicate-name listing is untested (see error-handling)."
+    },
+    {
+      "id": "idempotency-resilience",
+      "verdict": "pass",
+      "note": "Unchanged: both methods make only GET calls through gh api, each gh call has a 15 s limit, at most 8 run at once, there are no retries, and only full commit IDs are taken, so a rerun gives the same answer and writes a new version of one record. The CI check is a single read with a 30 s limit inside a 5-minute job. If the registry doesn't answer, CI fails and must be rerun, as ADR 0004 says."
+    },
+    {
+      "id": "api-contracts",
+      "verdict": "pass",
+      "note": "No method or record schema changed in this range. run's arguments and answer, and the recipe's items.0.shown/{text}, are as in 2026.12.26.1. compareBlobs' answer shape is unchanged: L1 reuses an existing reason. The CI skip's contract with the registry (GET /api/v1/extensions/<encoded name>/latest, with a top-level latestVersion in a 200) is not verified offline. Local dry-run evidence shows the same URL answering 404 for an unpublished extension. A different 200 shape gives already=false, so the dry run runs and nothing is skipped. Checked by reading and with stand-in tests, not against live GitHub or the live registry."
+    },
+    {
+      "id": "resource-management",
+      "verdict": "pass",
+      "note": "Unchanged: a 15 s limit per gh call with kill and stream cancel, 8 MiB kept per stream, at most 8 concurrent calls and 20 copies, and tree listings and blob IDs only. The CI check is bounded by curl --max-time 30 and the job's timeout-minutes: 5."
+    },
+    {
+      "id": "published-surface-hygiene",
+      "verdict": "issue",
+      "note": "Low only. L2 and L3 are fixed. README.md:162-173 and ADR 0003 now say the proxy and certificate variables are passed on unchanged, with no promise that a proxy set only in ALL_PROXY is used. They claim only token and config-folder sign-ins (found through GH_CONFIG_DIR, XDG_CONFIG_HOME or HOME), and say a keyring sign-in may need dropped variables and was not tried. The variable list matches KEPT. Open lows: (AC754L-1) the CI skip depends only on the version string, so once 2026.12.27.1 is published, a packaged change pushed without a version bump skips the whole dry run, including its bundling, checks and tests. The ci.yml comment at :27-30 ('every other publish failure still fails') and README.md:201-205 ('the dry run would only refuse that version') overstate this. Every release needs a new version, which CI dry-runs, so nothing hidden can be published unseen. (AC754-3, carried) spec/ is not packaged but is public, and still holds the request link to the builder's local Capture (spec/app-spec.json and two files under spec/requests/); README says the copies are kept exactly as exported. The packaged files themselves pass the strengthened local-address test."
+    },
+    {
+      "id": "schema-strictness",
+      "verdict": "pass",
+      "note": "Unchanged zod schemas for both methods, with enums for verdict and copy state and 1 to 20 copies. Inputs are checked before any gh call. Tree entries must now also have a non-empty name with no '/' to be trusted (L1). The model code has no any, z.any, z.unknown or passthrough."
+    },
+    {
+      "id": "lifetime-gc",
+      "verdict": "pass",
+      "note": "Both records, result and blobs, keep lifetime infinite with garbageCollection 20 (adr_coverage.ts:699-707), unchanged."
+    },
+    {
+      "id": "crud-completeness",
+      "verdict": "na",
+      "note": "Read-only report with two read methods, run and compareBlobs. It creates nothing outside swamp."
+    },
+    {
+      "id": "preflight-checks",
+      "verdict": "pass",
+      "note": "Unchanged: compareBlobs refuses no copies, more than 20 copies, bad repo names, bad paths, short commit IDs and duplicate copies before any gh call, and tests assert no call is made. The CI check refuses to guess: a manifest without a readable name or version fails the job before any request."
+    },
+    {
+      "id": "instance-names",
+      "verdict": "pass",
+      "note": "Unchanged: both workflows and the README use adr-coverage-model, and both workflows call run. Data names are the fixed 'result' and 'blobs', and the recipe's dataName is 'result'."
+    },
+    {
+      "id": "data-access",
+      "verdict": "pass",
+      "note": "Unchanged: both methods write through context.writeResource with the fixed names 'result' and 'blobs' (neither is reserved), and read no stored data. No workflow uses data.latest."
+    },
+    {
+      "id": "version-upgrades",
+      "verdict": "pass",
+      "note": "manifest.yaml:3 and the model (adr_coverage.ts:678) both say 2026.12.27.1. A second upgrade entry, to 2026.12.27.1 (:686-691), passes settings through unchanged ('no settings changed'), and globalArguments is unchanged. 2026.12.26.1 is taken as the latest published version, per the brief and ADR 0004; not rechecked here, as this review ran offline."
+    }
+  ]
+}
