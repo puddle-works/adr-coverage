@@ -22,7 +22,7 @@
  */
 import { z } from "npm:zod@4";
 import { createTwoFilesPatch } from "npm:diff@8.0.4";
-import { type Gh, type GhResult, makeRealGh } from "./_lib/gh.ts";
+import { type Gh, type GhResult, makeBlobGh, makeRealGh } from "./_lib/gh.ts";
 import { adrGaps, cutDiff, type Gap, gap, readmeState } from "./_lib/docs.ts";
 import { compareBlobs, copiesOf, MAX_COPIES } from "./_lib/blobs.ts";
 
@@ -654,7 +654,7 @@ export type BlobResult = z.infer<typeof BlobResultSchema>;
  */
 export async function blobs(
   args: BlobArgs,
-  deps: Deps = { gh: makeRealGh() },
+  deps: Deps = { gh: makeBlobGh() },
 ): Promise<BlobAnswer> {
   const copies = copiesOf(args.path, args.copies);
   return await compareBlobs(limited(deps.gh, PARALLEL), copies);

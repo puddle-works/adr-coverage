@@ -140,6 +140,8 @@ export const REASONS = {
   commitMismatch: "GitHub's answer for the commit did not match it",
   repoMismatch: "GitHub's answer for the repo did not match it",
   treeMismatch: "GitHub's answer for a folder on the path did not match it",
+  malformedTree:
+    "GitHub's listing of a folder on the path had an entry without a usable path, type, mode or ID",
   truncated: "a folder on the path is too big for GitHub to list in full",
   commitNotInRepo: "the commit is not in the repo",
   repoNotFound: "the repo was not found, or gh can't read it",
@@ -192,18 +194,26 @@ interface Entry {
   sha: string;
 }
 
-function entries(body: unknown): Entry[] | null {
+/**
+ * The listing's entries; null when it has no list, and "malformed" when any
+ * entry lacks a string path, type, mode or ID. One such entry makes the whole
+ * listing untrusted: absence from it can't mean the file is missing.
+ */
+function entries(body: unknown): Entry[] | null | "malformed" {
   const list = field(body, "tree");
   if (!Array.isArray(list)) return null;
-  return list.flatMap((e) => {
+  const found: Entry[] = [];
+  for (const e of list) {
     const [path, type, mode, sha] = ["path", "type", "mode", "sha"].map((k) =>
       field(e, k)
     );
-    return typeof path === "string" && typeof type === "string" &&
-        typeof mode === "string" && typeof sha === "string"
-      ? [{ path, type, mode, sha }]
-      : [];
-  });
+    if (
+      typeof path !== "string" || typeof type !== "string" ||
+      typeof mode !== "string" || typeof sha !== "string"
+    ) return "malformed";
+    found.push({ path, type, mode, sha });
+  }
+  return found;
 }
 
 /** Modes of a regular file in git: plain or executable. */
@@ -256,6 +266,7 @@ async function look(gh: Gh, c: Copy): Promise<CopyState> {
     if (field(listed.body, "sha") !== tree || list === null) {
       return unverifiable(REASONS.treeMismatch);
     }
+    if (list === "malformed") return unverifiable(REASONS.malformedTree);
     if (field(listed.body, "truncated") === true) {
       return unverifiable(REASONS.truncated);
     }

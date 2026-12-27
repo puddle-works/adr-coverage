@@ -17,6 +17,8 @@ import { encodeBase64 } from "jsr:@std/encoding@1.0.10/base64";
 import { parse } from "jsr:@std/yaml@1";
 import {
   type Answer,
+  BlobArgsSchema,
+  blobs,
   type Deps,
   DIFF_MS,
   type GlobalArgs,
@@ -808,7 +810,7 @@ Deno.test("R2-F1: the real runner runs gh, returns its output and exit code, and
   const real = makeRealGh(gh);
   assertEquals(await real(["api", "repos/a/b"]), {
     code: 3,
-    stdout: "args:api --hostname github.com repos/a/b\n",
+    stdout: "args:api repos/a/b\n",
     stderr: "err\n",
     timedOut: false,
   });
@@ -997,4 +999,37 @@ Deno.test("CR5: a README.md or an ADR that is a symlink to a file is read", asyn
   assertEquals(a.readme, "present");
   assertEquals(a.adrs.map((x) => x.path), ["docs/adr/0001-a.md"]);
   assertEquals(texts(a.gaps), ["docs/adr/0001-a.md: no Status line."]);
+});
+
+// ------------------------------------------------- Y564 (a): C2
+
+Deno.test("C2: run keeps its original gh, and compareBlobs a hardened one with the caller's proxy and CA", async () => {
+  const dir = new URL("../../testdata/path-gh", import.meta.url).pathname;
+  const set = {
+    PATH: `${dir}:${Deno.env.get("PATH") ?? "/usr/bin:/bin"}`,
+    GH_HOST: "ghe.example",
+    HTTPS_PROXY: "http://proxy.example:3128",
+    SSL_CERT_FILE: "/etc/ssl/own-ca.pem",
+  };
+  const saved = Object.fromEntries(
+    Object.keys(set).map((k) => [k, Deno.env.get(k)]),
+  );
+  for (const [k, v] of Object.entries(set)) Deno.env.set(k, v);
+  try {
+    const ran = await run(args({ repo: "o/r" }), NO_SETTINGS).then(
+      (out) => out.flatMap((a) => texts(a.gaps)),
+      (e) => [String(e)],
+    );
+    assertEquals(ran, ["o/r was not found."]);
+    const compared = await blobs(BlobArgsSchema.parse({
+      path: "lib/shared.ts",
+      copies: [{ repo: "acme/a", commit: "1".repeat(40) }],
+    }));
+    assertEquals(compared.copies[0].reason, "GitHub answered HTTP 418");
+  } finally {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) Deno.env.delete(k);
+      else Deno.env.set(k, v);
+    }
+  }
 });

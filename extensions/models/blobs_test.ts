@@ -19,7 +19,7 @@ import {
   MAX_COPIES,
   REASONS,
 } from "./_lib/blobs.ts";
-import { type Gh, ghEnv, type GhResult, makeRealGh } from "./_lib/gh.ts";
+import { type Gh, ghEnv, type GhResult, makeBlobGh } from "./_lib/gh.ts";
 
 const C1 = "1".repeat(40);
 const C2 = "2".repeat(40);
@@ -30,7 +30,7 @@ const LINK = "c".repeat(40);
 const SUB = "d".repeat(40);
 
 /** One entry in a commit: a regular file's blob ID, or an entry of another mode. */
-type Item = string | { sha: string; mode: string; type: string };
+type Item = string | Record<string, unknown>;
 /** A stand-in GitHub: repos, their commits, and each commit's entries by path. */
 type World = Record<string, Record<string, Record<string, Item>>>;
 
@@ -588,7 +588,24 @@ Deno.test("Differences win over unreadable copies", async () => {
  * name, so it is distinct and easy to spot in what the stand-in prints, and no
  * token-shaped string sits in the source.
  */
-const marker = (name: string) => `${name.toLowerCase().replaceAll("_", "-")}-x`;
+const marker = (name: string) =>
+  `${name.toLowerCase().replaceAll("_", "-")}-${
+    name === name.toLowerCase() ? "lower" : "x"
+  }`;
+/** The proxy and certificate variables compareBlobs' gh is given. */
+const PASSED_ON = [
+  "HTTPS_PROXY",
+  "https_proxy",
+  "HTTP_PROXY",
+  "http_proxy",
+  "ALL_PROXY",
+  "all_proxy",
+  "NO_PROXY",
+  "no_proxy",
+  "SSL_CERT_FILE",
+  "SSL_CERT_DIR",
+];
+
 const HOSTILE: Record<string, string> = {
   ...Object.fromEntries(
     [
@@ -602,7 +619,7 @@ const HOSTILE: Record<string, string> = {
       "GH_PAGER",
       "PAGER",
       "GH_REPO",
-      "HTTPS_PROXY",
+      ...PASSED_ON,
       "AWS_SECRET_ACCESS_KEY",
     ].map((k) => [k, marker(k)]),
   ),
@@ -612,7 +629,7 @@ const HOSTILE: Record<string, string> = {
   GH_CONFIG_DIR: "/home/someone/.config/gh",
 };
 
-Deno.test("F3: gh keeps its own sign-in, and nothing else of the caller's", () => {
+Deno.test("F3: gh keeps its own sign-in and the caller's proxy and CA, and nothing else", () => {
   const values = Object.values(HOSTILE);
   assertEquals(new Set(values).size, values.length, "values must be distinct");
   assert(values.every((v) => v !== ""), "values must not be empty");
@@ -623,6 +640,7 @@ Deno.test("F3: gh keeps its own sign-in, and nothing else of the caller's", () =
     GH_CONFIG_DIR: "/home/someone/.config/gh",
     GH_TOKEN: HOSTILE.GH_TOKEN,
     GITHUB_TOKEN: HOSTILE.GITHUB_TOKEN,
+    ...Object.fromEntries(PASSED_ON.map((k) => [k, HOSTILE[k]])),
     GH_PROMPT_DISABLED: "1",
     NO_COLOR: "1",
     GH_NO_UPDATE_NOTIFIER: "1",
@@ -630,12 +648,12 @@ Deno.test("F3: gh keeps its own sign-in, and nothing else of the caller's", () =
   });
 });
 
-Deno.test("F3: the real runner pins github.com and passes only gh's environment", async () => {
+Deno.test("F3: compareBlobs' runner pins github.com and passes only gh's environment", async () => {
   {
     const gh = new URL("../../testdata/fake-gh-env", import.meta.url).pathname;
     // Set in this process too: gh must not inherit it from here either.
     Deno.env.set("ADR_COVERAGE_PROBE", "inherited");
-    const r = await makeRealGh(gh, () => HOSTILE)(["api", "repos/a/b"])
+    const r = await makeBlobGh(gh, () => HOSTILE)(["api", "repos/a/b"])
       .finally(() => Deno.env.delete("ADR_COVERAGE_PROBE"));
     assertEquals(r.code, 0, r.stderr);
     const [first, ...rest] = r.stdout.trim().split("\n");
@@ -654,7 +672,6 @@ Deno.test("F3: the real runner pins github.com and passes only gh's environment"
         "DEBUG",
         "PAGER",
         "GH_REPO",
-        "HTTPS_PROXY",
         "AWS_SECRET_ACCESS_KEY",
         "ADR_COVERAGE_PROBE",
       ]
@@ -664,8 +681,54 @@ Deno.test("F3: the real runner pins github.com and passes only gh's environment"
       assert(!r.stdout.includes(HOSTILE[k]), k);
     }
     assertEquals(
-      [env.GH_TOKEN, env.GH_CONFIG_DIR, env.GH_PAGER],
-      [HOSTILE.GH_TOKEN, "/home/someone/.config/gh", "cat"],
+      [
+        env.GH_TOKEN,
+        env.GH_CONFIG_DIR,
+        env.GH_PAGER,
+        env.HTTPS_PROXY,
+        env.SSL_CERT_FILE,
+      ],
+      [
+        HOSTILE.GH_TOKEN,
+        "/home/someone/.config/gh",
+        "cat",
+        HOSTILE.HTTPS_PROXY,
+        HOSTILE.SSL_CERT_FILE,
+      ],
     );
+  }
+});
+
+// ------------------------------------------------- Y564 (a): C3
+
+Deno.test("C3: a tree listing with a malformed entry is unverifiable, never missing or found", async () => {
+  const bad: Record<string, unknown>[] = [
+    { mode: "100644", sha: B1 },
+    { type: "blob", mode: "100644" },
+    { type: "blob", mode: null, sha: B1 },
+    { type: 7, mode: "100644", sha: B1 },
+    { type: "blob", mode: "100644", sha: 12 },
+    { path: null, type: "blob", mode: "100644", sha: B1 },
+  ];
+  for (const item of bad) {
+    const shapes: Record<string, Item>[] = [
+      // The entry for the file itself is malformed.
+      { "lib/shared.ts": item },
+      // Another entry beside it is, with the file absent or present.
+      { "lib/other.ts": item },
+      { "lib/shared.ts": B1, "lib/other.ts": item },
+    ];
+    for (const files of shapes) {
+      const a = await compare({ "acme/a": { [C1]: files } }, [
+        copy("acme/a", C1),
+      ]);
+      const what = `${JSON.stringify(item)} in ${Object.keys(files)}`;
+      assertEquals(
+        [a.copies[0].state, a.copies[0].reason],
+        ["unverifiable", REASONS.malformedTree],
+        what,
+      );
+      assertEquals(a.verdict, "not-verified", what);
+    }
   }
 });

@@ -23,15 +23,17 @@ name that commit and give its tree, then `git/trees/TREE` for each folder down
 the path, matching entries by name. The file's entry must be a blob with a
 regular file's mode, 100644 or 100755. A symlink (120000), a submodule (160000),
 a folder or any other entry is reported unverifiable, so a link can't stand in
-for its target. Only commit and tree IDs go into the URLs. When the commit
-lookup answers 404 or 422, it asks for the repo, and checks that the answer
-names that repo, to tell a commit the repo doesn't have from a repo gh can't
-read. Unverifiable reasons are fixed phrases with at most an HTTP status:
-nothing gh printed and nothing GitHub sent reaches the record. It groups the
-copies by blob ID and writes its own `blobs` record. `run` and its `result`
-record are unchanged. (The first build read the contents API; the review of
-f18cca0 showed it could return a symlink's target and echo raw output, so it was
-replaced.)
+for its target. A folder listing with any entry that lacks a string name, type,
+mode or ID is not trusted at all: the copy is unverifiable, never missing or
+found from it. Only commit and tree IDs go into the URLs. When the commit lookup
+answers 404 or 422, it asks for the repo, and checks that the answer names that
+repo, to tell a commit the repo doesn't have from a repo gh can't read.
+Unverifiable reasons are fixed phrases with at most an HTTP status: nothing gh
+printed and nothing GitHub sent reaches the record. It groups the copies by blob
+ID and writes its own `blobs` record. `run` and its `result` record are
+unchanged, and `run` starts gh as it always has (see ADR 0003). (The first build
+read the contents API; the review of f18cca0 showed it could return a symlink's
+target and echo raw output, so it was replaced.)
 
 ## Consequences
 

@@ -68,10 +68,12 @@ async function readTail(
 }
 
 /**
- * The caller's variables gh keeps: where to find its own sign-in (its config
- * folder, or a token it was given), and the PATH. GH_HOST, the enterprise
- * tokens, GH_DEBUG, the pager and everything else are left out, so nothing
- * points gh at another host, prints its requests, or pipes its output.
+ * The caller's variables compareBlobs' gh keeps: where to find its own
+ * sign-in (its config folder, or a token it was given), the PATH, and how to
+ * reach GitHub (proxy and certificate settings). GH_HOST, the enterprise
+ * tokens, GH_DEBUG, the pager and everything else are left out, so no
+ * variable points gh at another host, prints its requests, or pipes its
+ * output. gh's own config is the caller's and is trusted as theirs.
  */
 const KEPT = [
   "PATH",
@@ -80,6 +82,16 @@ const KEPT = [
   "GH_CONFIG_DIR",
   "GH_TOKEN",
   "GITHUB_TOKEN",
+  "HTTPS_PROXY",
+  "https_proxy",
+  "HTTP_PROXY",
+  "http_proxy",
+  "ALL_PROXY",
+  "all_proxy",
+  "NO_PROXY",
+  "no_proxy",
+  "SSL_CERT_FILE",
+  "SSL_CERT_DIR",
 ];
 
 /** gh's environment, built from the caller's. Exported for its tests. */
@@ -95,32 +107,71 @@ export function ghEnv(env: Record<string, string>): Record<string, string> {
   };
 }
 
-/** An `api` call pinned to github.com, whatever gh's config says. */
+/**
+ * An `api` call for github.com, whatever GH_HOST says. gh's own config, such
+ * as its `api_host` or `http_unix_socket`, can still change where the call
+ * goes; it is the caller's and is trusted as theirs.
+ */
 export function pinned(args: string[]): string[] {
   return args[0] === "api"
     ? ["api", "--hostname", "github.com", ...args.slice(1)]
     : args;
 }
 
+/** How one call starts gh: its arguments and its environment. */
+type Launch = (args: string[]) => {
+  args: string[];
+  clearEnv: boolean;
+  env: Record<string, string>;
+};
+
 /**
- * A {@link Gh} that runs the gh CLI at `path` with {@link ghEnv} and
- * {@link pinned} arguments. gh uses its own sign-in; no token is read or
- * shown here. At the time limit gh is killed and its output streams are
- * cancelled, so a child that holds them open can't keep the run waiting.
+ * The `run` method's gh, as it has always been: the caller's whole
+ * environment, with prompts, colour and the update notice turned off, and the
+ * arguments as given. gh uses its own sign-in; no token is read or passed
+ * here.
  */
-export function makeRealGh(
+export function makeRealGh(path = "gh"): Gh {
+  return makeGh(path, (args) => ({
+    args,
+    clearEnv: false,
+    env: {
+      GH_PROMPT_DISABLED: "1",
+      NO_COLOR: "1",
+      GH_NO_UPDATE_NOTIFIER: "1",
+    },
+  }));
+}
+
+/**
+ * compareBlobs' gh: only {@link ghEnv} of the caller's environment, and
+ * {@link pinned} arguments. gh uses its own sign-in; no token is read or
+ * shown here.
+ */
+export function makeBlobGh(
   path = "gh",
   env: () => Record<string, string> = () => Deno.env.toObject(),
 ): Gh {
+  return makeGh(path, (args) => ({
+    args: pinned(args),
+    clearEnv: true,
+    env: ghEnv(env()),
+  }));
+}
+
+/**
+ * Runs the gh CLI at `path` as `launch` says. At the time limit gh is killed
+ * and its output streams are cancelled, so a child that holds them open
+ * can't keep the run waiting.
+ */
+function makeGh(path: string, launch: Launch): Gh {
   return async (args, options = {}) => {
     const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     let child: Deno.ChildProcess;
     try {
       // swamp-quality-ignore deno-command
       child = new Deno.Command(path, {
-        args: pinned(args),
-        clearEnv: true,
-        env: ghEnv(env()),
+        ...launch(args),
         stdin: "null",
         stdout: "piped",
         stderr: "piped",

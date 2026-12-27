@@ -1,0 +1,22 @@
+#!/bin/sh
+# A stand-in gh found on the PATH, for the test of which gh each method uses
+# (behaviour_test.ts). It answers with an HTTP status that shows how it was
+# run: 418 for the hardened compareBlobs way (pinned to github.com, GH_HOST
+# dropped, proxy and CA kept), 404 for the run method's original way (the
+# caller's whole environment, nothing pinned), and 500 for anything else.
+case " $* " in
+*" --hostname github.com "*) pinned=1 ;;
+*) pinned=0 ;;
+esac
+if [ -n "$HTTPS_PROXY" ] && [ -n "$SSL_CERT_FILE" ]; then
+  if [ "$pinned" = 1 ] && [ -z "$GH_HOST" ]; then
+    echo "gh: hardened (HTTP 418)" >&2
+    exit 1
+  fi
+  if [ "$pinned" = 0 ] && [ -n "$GH_HOST" ]; then
+    echo "gh: original (HTTP 404)" >&2
+    exit 1
+  fi
+fi
+echo "gh: other (HTTP 500)" >&2
+exit 1
