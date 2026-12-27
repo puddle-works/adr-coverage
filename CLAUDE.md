@@ -84,7 +84,7 @@ It holds one puddle: one extension with one bounded purpose.
 Cross-repo docs and shared file consistency. Built by puddleworks-factory from the app spec `adr-coverage`;
 the specification below was agreed before it was handed over.
 
-Spec: [where it was agreed](http://127.0.0.1:3002/requests/a03f2781-8f24-4d85-a10f-fefe1526b2fb), version 2, hash `6a4cc54691c3d24c31ef2b91db7d7f75c33d4248ca9866c24b1eb270334b14cb`.
+Spec: version 2, hash `6a4cc54691c3d24c31ef2b91db7d7f75c33d4248ca9866c24b1eb270334b14cb`, copied in [`spec/requests/a03f2781-8f24-4d85-a10f-fefe1526b2fb/`](spec/requests/a03f2781-8f24-4d85-a10f-fefe1526b2fb/).
 
 ## Bounded purpose
 

@@ -32,3 +32,28 @@ Deno.test("every workflow has its own UUID id", async () => {
   assert(ids.length > 0, "no workflows found");
   assertEquals(new Set(ids).size, ids.length, "two workflows share an id");
 });
+
+Deno.test("the packaged workflows name no local address, and the recipe has no source", async () => {
+  // The recipe is packaged and published, so it can't point at a Capture
+  // running on the builder's machine. The router accepts only an https or
+  // local http source url, and drops any other; the agreed spec is copied
+  // under spec/requests/ instead (README, "For the builder").
+  const manifest = parse(
+    await Deno.readTextFile(new URL("../../manifest.yaml", import.meta.url)),
+  ) as { workflows: string[] };
+  for (const name of manifest.workflows) {
+    const text = await Deno.readTextFile(new URL(name, dir));
+    assert(
+      !/127\.0\.0\.1|localhost/.test(text),
+      `${name} names a local address`,
+    );
+  }
+  const wf = parse(
+    await Deno.readTextFile(
+      new URL("workflow-adr-coverage-recipe.yaml", dir),
+    ),
+  ) as { tags: { puddlerouterRecipe: string } };
+  const recipe = JSON.parse(wf.tags.puddlerouterRecipe);
+  assertEquals(recipe.id, "adr-coverage");
+  assertEquals(Object.hasOwn(recipe, "source"), false);
+});
